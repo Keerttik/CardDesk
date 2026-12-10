@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   BarChart3,
+  BookOpen,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -13,6 +14,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import EvalPanel from './EvalPanel'
+import HowItWorksPanel from './HowItWorksPanel'
 import type { AskResponse, CardholderDetails, CardholderProfile } from './types'
 
 interface SuggestedQuestion {
@@ -108,7 +110,7 @@ function buildLikelyQuestions(
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'console' | 'evals'>('console')
+  const [activeTab, setActiveTab] = useState<'console' | 'evals' | 'how-it-works'>('console')
   const [cardholders, setCardholders] = useState<CardholderProfile[]>([])
   const [selectedId, setSelectedId] = useState<string>('ch_001')
   const [callerDetails, setCallerDetails] = useState<CardholderDetails | null>(null)
@@ -243,6 +245,18 @@ export default function App() {
               <BarChart3 className="h-3.5 w-3.5" />
               Eval Panel
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('how-it-works')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                activeTab === 'how-it-works'
+                  ? 'bg-white/15 text-white shadow-xs'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              How It Works
+            </button>
           </nav>
         </div>
       </header>
@@ -250,6 +264,10 @@ export default function App() {
       {activeTab === 'evals' ? (
         <main className="relative z-10 mx-auto max-w-6xl px-6 py-6">
           <EvalPanel />
+        </main>
+      ) : activeTab === 'how-it-works' ? (
+        <main className="relative z-10 mx-auto max-w-6xl px-6 py-6">
+          <HowItWorksPanel />
         </main>
       ) : (
       <main className="relative z-10 mx-auto grid max-w-6xl grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-12">
