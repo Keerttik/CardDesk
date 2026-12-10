@@ -187,8 +187,8 @@ async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
         latency_ms = int((time.perf_counter() - start) * 1000)
         return AskResponse(
             suggested_answer=(
-                "Needs supervisor approval: I cannot promise or apply a fee waiver, refund, or credit. "
-                "I have prepared a summary to route this request to a supervisor for review."
+                "I understand. I'm not able to approve that myself, but I'll pass "
+                "your request to my supervisor with your account details, and they'll review it."
             ),
             status="needs_supervisor_approval",
             supervisor_summary=supervisor_summary,

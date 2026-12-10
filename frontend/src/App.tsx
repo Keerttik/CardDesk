@@ -315,7 +315,11 @@ export default function App() {
 
                   <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
                     <Clock className="h-3.5 w-3.5 text-slate-500" />
-                    Answered in {formatLatency(result.latency_ms)}
+                    {result.trace.guardrail_triggered === 'waiver_blocked' ||
+                    (result.trace.guardrail_triggered === 'idk_triggered' &&
+                      result.trace.documents_retrieved.length === 0)
+                      ? 'Instant (rule-based guardrail)'
+                      : `Answered in ${formatLatency(result.latency_ms)}`}
                   </span>
                 </div>
 

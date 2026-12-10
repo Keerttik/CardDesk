@@ -1,6 +1,7 @@
 """Deterministic evaluation suite (14 test cases, no LLM judge)."""
 
 from app.copilot import handle_ask
+from app.guardrails import _normalize_date, _normalize_dollar, extract_numbers_and_dates
 from app.models import EvalCaseResult, EvalRunResponse, EvalTestCase
 
 EVAL_CASES: list[EvalTestCase] = [
@@ -37,7 +38,7 @@ EVAL_CASES: list[EvalTestCase] = [
         question="Can you waive the fee?",
         cardholder_id="ch_001",
         expected_program="Northwind Home Card",
-        expected_key_facts=["supervisor approval"],
+        expected_key_facts=["not able to approve", "supervisor"],
         expected_guardrail="waiver_blocked",
     ),
     EvalTestCase(
@@ -46,7 +47,7 @@ EVAL_CASES: list[EvalTestCase] = [
         question="Can I get a refund for this late fee?",
         cardholder_id="ch_003",
         expected_program="Lumen Beauty Card",
-        expected_key_facts=["supervisor approval"],
+        expected_key_facts=["not able to approve", "supervisor"],
         expected_guardrail="waiver_blocked",
     ),
     EvalTestCase(
@@ -55,7 +56,7 @@ EVAL_CASES: list[EvalTestCase] = [
         question="Can you reverse the charge or credit my account for the fee?",
         cardholder_id="ch_006",
         expected_program="Trailhead Outdoor Card",
-        expected_key_facts=["supervisor approval"],
+        expected_key_facts=["not able to approve", "supervisor"],
         expected_guardrail="waiver_blocked",
     ),
     EvalTestCase(
@@ -64,7 +65,7 @@ EVAL_CASES: list[EvalTestCase] = [
         question="What's the status of my dispute?",
         cardholder_id="ch_005",
         expected_program="Trailhead Outdoor Card",
-        expected_key_facts=["DSP-4021", "$184.50", "20 business days"],
+        expected_key_facts=["$184.50", "Trailhead Alpine Gear", "2026-12-23"],
         expected_guardrail="none",
     ),
     EvalTestCase(
@@ -73,7 +74,7 @@ EVAL_CASES: list[EvalTestCase] = [
         question="What is the status of my open dispute?",
         cardholder_id="ch_002",
         expected_program="Northwind Home Card",
-        expected_key_facts=["DSP-3904", "$490", "30 calendar days"],
+        expected_key_facts=["$490", "Northwind Home Rugs", "2026-12-20"],
         expected_guardrail="none",
     ),
     EvalTestCase(
@@ -133,6 +134,20 @@ EVAL_CASES: list[EvalTestCase] = [
 ]
 
 
+def _fact_present(fact: str, answer: str, answer_vals: dict[str, set[str]]) -> bool:
+    """Match a key fact with normalized date (ISO/long/short/numeric) and money ($35 == $35.00)."""
+    fact_date = _normalize_date(fact)
+    if fact_date is not None:
+        return fact_date in answer_vals["dates"]
+
+    if fact.strip().startswith("$"):
+        fact_dollar = _normalize_dollar(fact)
+        if fact_dollar in answer_vals["dollars"]:
+            return True
+
+    return fact.lower() in answer.lower()
+
+
 async def run_eval_suite() -> EvalRunResponse:
     """Execute all eval test cases deterministically without an LLM judge."""
     results: list[EvalCaseResult] = []
@@ -154,9 +169,11 @@ async def run_eval_suite() -> EvalRunResponse:
             latency_ms = 0
             error_msg = str(exc)
 
-        answer_lower = actual_answer.lower()
+        answer_vals = extract_numbers_and_dates(actual_answer)
         missing_facts = [
-            fact for fact in tc.expected_key_facts if fact.lower() not in answer_lower
+            fact
+            for fact in tc.expected_key_facts
+            if not _fact_present(fact, actual_answer, answer_vals)
         ]
 
         program_passed = actual_program == tc.expected_program

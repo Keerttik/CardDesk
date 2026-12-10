@@ -53,7 +53,17 @@ def retrieve_policy_chunks(
     Filter chunks by program_id FIRST, then score with BM25 over that program's
     6 sections. Never returns chunks from any other program.
     """
-    program_chunks = [c for c in POLICY_CHUNKS if c.program_id == program_id]
+    q_lower = question.lower()
+    mentions_waiver = any(
+        kw in q_lower
+        for kw in ("waive", "waiver", "refund", "credit", "reversal", "reverse", "forgive")
+    )
+    program_chunks = [
+        c
+        for c in POLICY_CHUNKS
+        if c.program_id == program_id
+        and (mentions_waiver or c.section_id != "fee_waiver_policy")
+    ]
     if not program_chunks:
         return []
 
