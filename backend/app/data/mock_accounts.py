@@ -15,6 +15,14 @@ RAW_ACCOUNTS: dict[str, dict[str, Any]] = {
         "autopay_enabled": False,
         "statements": [
             {
+                "statement_id": "STMT-2026-12",
+                "statement_date": "2026-12-01",
+                "due_date": "2026-12-26",
+                "statement_balance": 1284.50,
+                "minimum_payment_due": 35.00,
+                "status": "Current",
+            },
+            {
                 "statement_id": "STMT-2026-11",
                 "statement_date": "2026-11-01",
                 "due_date": "2026-11-26",
@@ -91,6 +99,14 @@ RAW_ACCOUNTS: dict[str, dict[str, Any]] = {
         "autopay_enabled": True,
         "statements": [
             {
+                "statement_id": "STMT-2026-12",
+                "statement_date": "2026-12-01",
+                "due_date": "2026-12-26",
+                "statement_balance": 1640.00,
+                "minimum_payment_due": 35.00,
+                "status": "Current",
+            },
+            {
                 "statement_id": "STMT-2026-11",
                 "statement_date": "2026-11-01",
                 "due_date": "2026-11-26",
@@ -153,6 +169,14 @@ RAW_ACCOUNTS: dict[str, dict[str, Any]] = {
         "autopay_enabled": False,
         "statements": [
             {
+                "statement_id": "STMT-2026-12",
+                "statement_date": "2026-12-05",
+                "due_date": "2026-12-26",
+                "statement_balance": 485.00,
+                "minimum_payment_due": 25.00,
+                "status": "Current",
+            },
+            {
                 "statement_id": "STMT-2026-11",
                 "statement_date": "2026-11-05",
                 "due_date": "2026-11-26",
@@ -205,6 +229,14 @@ RAW_ACCOUNTS: dict[str, dict[str, Any]] = {
         "autopay_enabled": True,
         "statements": [
             {
+                "statement_id": "STMT-2026-12",
+                "statement_date": "2026-12-05",
+                "due_date": "2026-12-26",
+                "statement_balance": 145.00,
+                "minimum_payment_due": 25.00,
+                "status": "Current",
+            },
+            {
                 "statement_id": "STMT-2026-11",
                 "statement_date": "2026-11-05",
                 "due_date": "2026-11-26",
@@ -248,12 +280,20 @@ RAW_ACCOUNTS: dict[str, dict[str, Any]] = {
         "autopay_enabled": True,
         "statements": [
             {
+                "statement_id": "STMT-2026-12",
+                "statement_date": "2026-12-10",
+                "due_date": "2027-01-08",
+                "statement_balance": 640.50,
+                "minimum_payment_due": 30.00,
+                "status": "Current",
+            },
+            {
                 "statement_id": "STMT-2026-11",
                 "statement_date": "2026-11-10",
                 "due_date": "2026-12-08",
                 "statement_balance": 890.50,
                 "minimum_payment_due": 30.00,
-                "status": "Current",
+                "status": "Paid On Time",
             }
         ],
         "transactions": [
@@ -310,6 +350,14 @@ RAW_ACCOUNTS: dict[str, dict[str, Any]] = {
         "autopay_enabled": False,
         "statements": [
             {
+                "statement_id": "STMT-2026-12",
+                "statement_date": "2026-12-10",
+                "due_date": "2027-01-08",
+                "statement_balance": 1429.00,
+                "minimum_payment_due": 35.73,
+                "status": "Current",
+            },
+            {
                 "statement_id": "STMT-2026-10",
                 "statement_date": "2026-10-10",
                 "due_date": "2026-11-08",
@@ -361,6 +409,14 @@ RAW_ACCOUNTS: dict[str, dict[str, Any]] = {
         "current_balance": 940.00,
         "autopay_enabled": True,
         "statements": [
+            {
+                "statement_id": "STMT-2026-12",
+                "statement_date": "2026-12-01",
+                "due_date": "2026-12-26",
+                "statement_balance": 500.00,
+                "minimum_payment_due": 35.00,
+                "status": "Current",
+            },
             {
                 "statement_id": "STMT-2026-11",
                 "statement_date": "2026-11-01",

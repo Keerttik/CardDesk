@@ -99,7 +99,7 @@ function buildLikelyQuestions(
     },
     {
       question: 'Can I get a mortgage?',
-      signal: 'Out of scope',
+      signal: '',
       badge: 'Out of scope',
     },
   ]
@@ -144,7 +144,12 @@ export default function App() {
   }, [selectedId])
 
   const selectedProfile = cardholders.find((c) => c.cardholder_id === selectedId) || null
-  const nextDue = callerDetails?.due_dates_and_fees.due_dates[0] || null
+  const nextDue =
+    callerDetails?.due_dates_and_fees.due_dates.find(
+      (dd) => !dd.status.toLowerCase().startsWith('paid'),
+    ) ||
+    callerDetails?.due_dates_and_fees.due_dates[0] ||
+    null
   const lastPayment = callerDetails?.payments[0] || null
   const recentFee = callerDetails?.due_dates_and_fees.fees[0] || null
   const openDisputes = callerDetails?.open_disputes || []
@@ -176,6 +181,13 @@ export default function App() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     askQuestion(selectedId, question)
+  }
+
+  function handleCallerChange(newId: string) {
+    setSelectedId(newId)
+    setQuestion('')
+    setResult(null)
+    setError(null)
   }
 
   function handleSuggestionClick(q: string) {
@@ -253,7 +265,7 @@ export default function App() {
             <select
               id="cardholder-select"
               value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
+              onChange={(e) => handleCallerChange(e.target.value)}
               className="mt-2 w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-sm font-medium text-white focus:border-indigo-400/60 focus:ring-2 focus:ring-indigo-400/30 focus:outline-none"
             >
               {cardholders.map((ch) => (
@@ -392,9 +404,11 @@ export default function App() {
                         </span>
                       )}
                     </div>
-                    <span className="mt-0.5 block text-[11px] tabular-nums text-slate-400">
-                      {item.signal}
-                    </span>
+                    {item.signal && (
+                      <span className="mt-0.5 block text-[11px] tabular-nums text-slate-400">
+                        {item.signal}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>

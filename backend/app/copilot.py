@@ -1,7 +1,9 @@
 """Core CardDesk Copilot orchestration with deterministic guardrails, citations, and trace."""
 
 import json
+import re
 import time
+from datetime import datetime
 from app import tools
 from app.guardrails import (
     FALLBACK_ANSWER,
@@ -222,29 +224,41 @@ async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
             latency_ms=latency_ms,
         )
 
-    # Build grounded prompt with pre-formatted 2-decimal money strings
+    # Build grounded prompt with pre-formatted 2-decimal money strings and Month Day, Year dates
     _MONEY_KEYS = {"credit_limit", "current_balance", "statement_balance", "minimum_payment_due", "amount"}
 
-    def _format_money(obj):
+    def _format_iso_dates_in_str(text: str) -> str:
+        def _repl(match: re.Match[str]) -> str:
+            try:
+                dt = datetime.strptime(match.group(1), "%Y-%m-%d")
+                return f"{dt.strftime('%B')} {dt.day}, {dt.year}"
+            except ValueError:
+                return match.group(1)
+
+        return re.sub(r"\b(\d{4}-\d{2}-\d{2})\b", _repl, text)
+
+    def _format_context(obj):
         if isinstance(obj, dict):
             return {
-                k: f"${v:.2f}" if k in _MONEY_KEYS and isinstance(v, (int, float)) else _format_money(v)
+                k: f"${v:.2f}" if k in _MONEY_KEYS and isinstance(v, (int, float)) else _format_context(v)
                 for k, v in obj.items()
             }
         if isinstance(obj, list):
-            return [_format_money(item) for item in obj]
+            return [_format_context(item) for item in obj]
+        if isinstance(obj, str):
+            return _format_iso_dates_in_str(obj)
         return obj
 
     policy_blocks = [
         f"[{c.program_name} - {c.section_title}]: {c.content}"
         for c, _ in retrieved
     ]
-    account_context = _format_money({
+    account_context = _format_context({
         "profile": profile.model_dump(),
         **tool_data,
     })
     account_json = json.dumps(account_context, indent=2)
-    formatted_account_lines = [c.summary for c in account_citations] + [
+    formatted_account_lines = [_format_iso_dates_in_str(c.summary) for c in account_citations] + [
         f"Credit limit: ${profile.credit_limit:.2f}, Current balance: ${profile.current_balance:.2f}"
     ]
     source_texts = policy_blocks + formatted_account_lines + [account_json]
