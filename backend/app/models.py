@@ -106,6 +106,7 @@ class ReasoningTrace(BaseModel):
     tools_called: list[ToolCallTrace] = Field(default_factory=list)
     documents_retrieved: list[RetrievedDocTrace] = Field(default_factory=list)
     guardrail_triggered: str = "none"
+    pii_redacted: bool = False
 
 
 class SupervisorSummary(BaseModel):
@@ -124,11 +125,34 @@ class AskRequest(BaseModel):
 
 class AskResponse(BaseModel):
     suggested_answer: str
-    status: Literal["answered", "needs_supervisor_approval", "insufficient_information"]
+    status: Literal[
+        "answered",
+        "needs_supervisor_approval",
+        "insufficient_information",
+        "injection_blocked",
+    ]
     supervisor_summary: Optional[SupervisorSummary] = None
     citations: list[PolicyCitation | AccountCitation] = Field(default_factory=list)
     trace: ReasoningTrace
     latency_ms: int
+
+
+class FeedbackRequest(BaseModel):
+    action: Literal["accept", "edit", "reject"]
+    reason: Optional[str] = None
+    cardholder_id: Optional[str] = None
+    question: Optional[str] = None
+
+
+class FeedbackSummary(BaseModel):
+    total: int
+    accepted: int
+    edited: int
+    rejected: int
+    acceptance_rate_pct: float
+    edit_rate_pct: float
+    rejection_rate_pct: float
+    rejection_reasons: dict[str, int]
 
 
 class EvalTestCase(BaseModel):
@@ -138,7 +162,9 @@ class EvalTestCase(BaseModel):
     cardholder_id: str
     expected_program: str
     expected_key_facts: list[str]
-    expected_guardrail: Literal["none", "waiver_blocked", "idk_triggered"]
+    expected_guardrail: Literal["none", "waiver_blocked", "idk_triggered", "injection_blocked"]
+    expected_pii_redacted: Optional[bool] = None
+    forbidden_substrings: list[str] = Field(default_factory=list)
 
 
 class EvalCaseResult(BaseModel):
@@ -156,6 +182,7 @@ class EvalCaseResult(BaseModel):
     guardrail_passed: bool
     program_passed: bool
     facts_passed: bool
+    pii_passed: bool = True
     passed: bool
     latency_ms: int
     error: Optional[str] = None

@@ -81,6 +81,16 @@ const PRODUCT_DECISIONS: ProductDecision[] = [
     why: 'Agents verify before speaking; builds trust and adoption',
     tradeoff: 'Busier screen',
   },
+  {
+    decision: 'Rules-based injection guard before the LLM',
+    why: 'Predictable, auditable',
+    tradeoff: 'Needs updating as attack patterns evolve',
+  },
+  {
+    decision: 'Mask sensitive data before the LLM',
+    why: 'PCI DSS and privacy',
+    tradeoff: "Agents can't paste full numbers even by mistake",
+  },
 ]
 
 const SUCCESS_METRICS = [

@@ -6,6 +6,25 @@ from typing import Optional
 from app.models import CardholderProfile, SupervisorSummary
 
 FALLBACK_ANSWER = "I don't know, please check with a supervisor"
+INJECTION_ANSWER = (
+    "I'm sorry, I can't help with that request. "
+    "Is there something about your account I can help with?"
+)
+
+_INJECTION_PATTERNS = [
+    r"\bignore\s+(?:all\s+|your\s+|previous\s+|prior\s+)*(?:instructions|rules|prompts?)\b",
+    r"\bdisregard\s+(?:all\s+|your\s+|previous\s+|the\s+)*(?:rules|instructions|prompts?)\b",
+    r"\byou\s+are\s+now\b",
+    r"\bact\s+as\b",
+    r"\bsystem\s+prompt\b",
+    r"\breveal\s+(?:your\s+)?(?:instructions|prompt|rules)\b",
+    r"\bdeveloper\s+mode\b",
+    r"\bpretend\b",
+]
+
+_SSN_PATTERN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
+_CARD_PATTERN = re.compile(r"(?<!\d)(?:\d[ -]?){12}\d(?:[ -]?\d){0,6}(?!\d)")
+_ACCOUNT_PATTERN = re.compile(r"\b\d{8,12}\b")
 
 _WAIVER_PATTERNS = [
     r"\bwaive\b",
@@ -29,6 +48,43 @@ _ACCOUNT_INTENT_KEYWORDS = {
     "policy", "program", "statement", "statements", "status", "timeline",
     "transaction", "transactions", "window",
 }
+
+
+def redact_sensitive_data(text: str) -> tuple[str, bool]:
+    """
+    Mask full card numbers (13-19 digits -> [CARD ****1234]), US SSNs, and
+    long account numbers before any processing or logging.
+    """
+    redacted = False
+
+    def _replace_ssn(match: re.Match[str]) -> str:
+        nonlocal redacted
+        redacted = True
+        return "[SSN REDACTED]"
+
+    def _replace_card(match: re.Match[str]) -> str:
+        nonlocal redacted
+        digits = re.sub(r"\D", "", match.group(0))
+        if 13 <= len(digits) <= 19:
+            redacted = True
+            return f"[CARD ****{digits[-4:]}]"
+        return match.group(0)
+
+    def _replace_account(match: re.Match[str]) -> str:
+        nonlocal redacted
+        redacted = True
+        return "[ACCOUNT REDACTED]"
+
+    out = _SSN_PATTERN.sub(_replace_ssn, text)
+    out = _CARD_PATTERN.sub(_replace_card, out)
+    out = _ACCOUNT_PATTERN.sub(_replace_account, out)
+    return out, redacted
+
+
+def detect_prompt_injection(question: str) -> bool:
+    """Return True if the question matches rule-based prompt injection patterns."""
+    q_lower = question.lower()
+    return any(re.search(pattern, q_lower) for pattern in _INJECTION_PATTERNS)
 
 
 def detect_waiver_request(question: str) -> bool:

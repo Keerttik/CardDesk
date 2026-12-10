@@ -9,7 +9,14 @@ from fastapi.staticfiles import StaticFiles
 from app import tools
 from app.copilot import handle_ask
 from app.eval_suite import EVAL_CASES, run_eval_suite
-from app.models import AskRequest, AskResponse, EvalRunResponse
+from app.guardrails import redact_sensitive_data
+from app.models import (
+    AskRequest,
+    AskResponse,
+    EvalRunResponse,
+    FeedbackRequest,
+    FeedbackSummary,
+)
 from app.retrieval import run_startup_sanity_check
 
 logging.basicConfig(
@@ -25,6 +32,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="CardDesk Copilot", version="0.1.0", lifespan=lifespan)
+
+_FEEDBACK_STORE: list[dict] = []
 
 
 @app.get("/api/health")
@@ -71,6 +80,44 @@ async def get_eval_cases():
 @app.post("/api/eval/run", response_model=EvalRunResponse)
 async def run_evals():
     return await run_eval_suite()
+
+
+@app.post("/api/feedback")
+async def submit_feedback(req: FeedbackRequest):
+    safe_q, _ = redact_sensitive_data(req.question or "")
+    entry = {
+        "action": req.action,
+        "reason": req.reason if req.action == "reject" else None,
+        "cardholder_id": req.cardholder_id,
+        "question": safe_q,
+    }
+    _FEEDBACK_STORE.append(entry)
+    return {"status": "ok", "total": len(_FEEDBACK_STORE)}
+
+
+@app.get("/api/feedback/summary", response_model=FeedbackSummary)
+async def get_feedback_summary():
+    total = len(_FEEDBACK_STORE)
+    accepted = sum(1 for f in _FEEDBACK_STORE if f["action"] == "accept")
+    edited = sum(1 for f in _FEEDBACK_STORE if f["action"] == "edit")
+    rejected = sum(1 for f in _FEEDBACK_STORE if f["action"] == "reject")
+
+    reasons: dict[str, int] = {}
+    for f in _FEEDBACK_STORE:
+        if f["action"] == "reject":
+            r = f.get("reason") or "Other"
+            reasons[r] = reasons.get(r, 0) + 1
+
+    return FeedbackSummary(
+        total=total,
+        accepted=accepted,
+        edited=edited,
+        rejected=rejected,
+        acceptance_rate_pct=round((accepted / total) * 100, 1) if total else 0.0,
+        edit_rate_pct=round((edited / total) * 100, 1) if total else 0.0,
+        rejection_rate_pct=round((rejected / total) * 100, 1) if total else 0.0,
+        rejection_reasons=reasons,
+    )
 
 
 # Serve built React frontend if present (single-service deployment)

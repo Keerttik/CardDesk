@@ -7,7 +7,7 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react'
-import type { EvalRunResponse, EvalTestCase } from './types'
+import type { EvalRunResponse, EvalTestCase, FeedbackSummary } from './types'
 
 export default function EvalPanel() {
   const [cases, setCases] = useState<EvalTestCase[]>([])
@@ -15,11 +15,16 @@ export default function EvalPanel() {
   const [error, setError] = useState<string | null>(null)
   const [report, setReport] = useState<EvalRunResponse | null>(null)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
+  const [feedback, setFeedback] = useState<FeedbackSummary | null>(null)
 
   useEffect(() => {
     fetch('/api/eval/cases')
       .then((res) => res.json())
       .then((data) => setCases(data.cases || []))
+      .catch(() => {})
+    fetch('/api/feedback/summary')
+      .then((res) => res.json())
+      .then((data) => setFeedback(data))
       .catch(() => {})
   }, [])
 
@@ -118,6 +123,41 @@ export default function EvalPanel() {
               {report.guardrail_pass_count} of {report.total} guardrails matched
             </span>
           </div>
+        </div>
+      )}
+
+      {/* Agent Feedback Summary */}
+      {feedback && (
+        <div className="rounded-2xl border border-white/15 bg-white/[0.08] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Agent Feedback ({feedback.total} total)
+            </h3>
+            <div className="flex flex-wrap gap-3 text-xs tabular-nums">
+              <span className="text-emerald-300">
+                Accept: <strong>{feedback.acceptance_rate_pct}%</strong> ({feedback.accepted})
+              </span>
+              <span className="text-slate-200">
+                Edit: <strong>{feedback.edit_rate_pct}%</strong> ({feedback.edited})
+              </span>
+              <span className="text-rose-300">
+                Reject: <strong>{feedback.rejection_rate_pct}%</strong> ({feedback.rejected})
+              </span>
+            </div>
+          </div>
+          {Object.keys(feedback.rejection_reasons).length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-xs">
+              <span className="text-slate-400">Rejection reasons:</span>
+              {Object.entries(feedback.rejection_reasons).map(([reason, count]) => (
+                <span
+                  key={reason}
+                  className="rounded-lg border border-rose-400/25 bg-rose-500/10 px-2 py-0.5 tabular-nums text-rose-200"
+                >
+                  {reason}: {count}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

@@ -1,5 +1,6 @@
 """Lightweight async LLM client supporting Gemini and OpenAI with temperature=0."""
 
+import asyncio
 import httpx
 from app.config import settings
 
@@ -40,9 +41,19 @@ async def generate_suggested_answer(user_prompt: str) -> str:
             },
         }
         async with httpx.AsyncClient(timeout=20.0) as client:
-            resp = await client.post(url, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+            for attempt in range(3):
+                try:
+                    resp = await client.post(url, json=payload)
+                    if resp.status_code in (429, 503) and attempt < 2:
+                        await asyncio.sleep(1.0 * (attempt + 1))
+                        continue
+                    resp.raise_for_status()
+                    data = resp.json()
+                    break
+                except httpx.TimeoutException:
+                    if attempt == 2:
+                        raise
+                    await asyncio.sleep(1.0)
         candidates = data.get("candidates", [])
         if not candidates:
             raise RuntimeError("Gemini returned no candidates.")

@@ -81,6 +81,7 @@ export interface ReasoningTrace {
   tools_called: ToolCallTrace[];
   documents_retrieved: RetrievedDocTrace[];
   guardrail_triggered: string;
+  pii_redacted: boolean;
 }
 
 export interface SupervisorSummary {
@@ -94,11 +95,26 @@ export interface SupervisorSummary {
 
 export interface AskResponse {
   suggested_answer: string;
-  status: 'answered' | 'needs_supervisor_approval' | 'insufficient_information';
+  status:
+    | 'answered'
+    | 'needs_supervisor_approval'
+    | 'insufficient_information'
+    | 'injection_blocked';
   supervisor_summary?: SupervisorSummary | null;
   citations: Citation[];
   trace: ReasoningTrace;
   latency_ms: number;
+}
+
+export interface FeedbackSummary {
+  total: number;
+  accepted: number;
+  edited: number;
+  rejected: number;
+  acceptance_rate_pct: number;
+  edit_rate_pct: number;
+  rejection_rate_pct: number;
+  rejection_reasons: Record<string, number>;
 }
 
 export interface EvalTestCase {
@@ -108,7 +124,7 @@ export interface EvalTestCase {
   cardholder_id: string;
   expected_program: string;
   expected_key_facts: string[];
-  expected_guardrail: 'none' | 'waiver_blocked' | 'idk_triggered';
+  expected_guardrail: 'none' | 'waiver_blocked' | 'idk_triggered' | 'injection_blocked';
 }
 
 export interface EvalCaseResult {

@@ -3,15 +3,19 @@ import {
   AlertTriangle,
   BarChart3,
   BookOpen,
+  Check,
   CheckCircle2,
   Clock,
   CreditCard,
   FileText,
   HelpCircle,
   MessageSquare,
+  Pencil,
   Send,
   ShieldAlert,
+  ShieldBan,
   Wrench,
+  X,
 } from 'lucide-react'
 import EvalPanel from './EvalPanel'
 import HowItWorksPanel from './HowItWorksPanel'
@@ -118,6 +122,10 @@ export default function App() {
   const [loading, setLoading] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<AskResponse | null>(null)
+  const [feedbackMode, setFeedbackMode] = useState<'idle' | 'editing' | 'rejecting' | 'submitted'>('idle')
+  const [feedbackAction, setFeedbackAction] = useState<'accept' | 'edit' | 'reject' | null>(null)
+  const [editedScript, setEditedScript] = useState<string>('')
+  const [rejectReason, setRejectReason] = useState<string>('Wrong info')
 
   useEffect(() => {
     fetch('/api/cardholders')
@@ -162,6 +170,8 @@ export default function App() {
     if (!q.trim()) return
     setLoading(true)
     setError(null)
+    setFeedbackMode('idle')
+    setFeedbackAction(null)
     try {
       const res = await fetch('/api/ask', {
         method: 'POST',
@@ -173,10 +183,33 @@ export default function App() {
         throw new Error(data.detail || 'Request failed')
       }
       setResult(data)
+      setEditedScript(data.suggested_answer || '')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error')
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function submitFeedback(action: 'accept' | 'edit' | 'reject', reason?: string) {
+    try {
+      await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          reason: action === 'reject' ? reason : undefined,
+          cardholder_id: selectedId,
+          question,
+        }),
+      })
+      if (action === 'edit' && result) {
+        setResult({ ...result, suggested_answer: editedScript })
+      }
+      setFeedbackAction(action)
+      setFeedbackMode('submitted')
+    } catch {
+      // keep UI non-blocking
     }
   }
 
@@ -190,6 +223,8 @@ export default function App() {
     setQuestion('')
     setResult(null)
     setError(null)
+    setFeedbackMode('idle')
+    setFeedbackAction(null)
   }
 
   function handleSuggestionClick(q: string) {
@@ -493,11 +528,18 @@ export default function App() {
                         Fallback Triggered
                       </span>
                     )}
+                    {result.status === 'injection_blocked' && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/20 px-2.5 py-1 text-xs font-semibold text-rose-200 shadow-[0_0_16px_rgba(244,63,94,0.2)]">
+                        <ShieldBan className="h-3.5 w-3.5" />
+                        Blocked: possible prompt injection
+                      </span>
+                    )}
                   </div>
 
                   <span className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium tabular-nums text-slate-200">
                     <Clock className="h-3.5 w-3.5 text-slate-300" />
                     {result.trace.guardrail_triggered === 'waiver_blocked' ||
+                    result.trace.guardrail_triggered.startsWith('injection_blocked') ||
                     (result.trace.guardrail_triggered === 'idk_triggered' &&
                       result.trace.documents_retrieved.length === 0)
                       ? 'Instant (rule-based guardrail)'
@@ -505,13 +547,123 @@ export default function App() {
                   </span>
                 </div>
 
+                {result.trace.pii_redacted && (
+                  <div className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 text-xs font-medium text-amber-200">
+                    Sensitive data was masked before processing.
+                  </div>
+                )}
+
                 <div className="mt-4">
                   <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                     Suggested Agent Script
                   </h2>
-                  <p className="mt-2 text-lg leading-relaxed text-white">
-                    {result.suggested_answer}
-                  </p>
+                  {feedbackMode === 'editing' ? (
+                    <div className="mt-2 space-y-2">
+                      <textarea
+                        rows={3}
+                        value={editedScript}
+                        onChange={(e) => setEditedScript(e.target.value)}
+                        className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-sm text-white focus:border-indigo-400/60 focus:ring-2 focus:ring-indigo-400/30 focus:outline-none"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => submitFeedback('edit')}
+                          className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-xs font-medium text-white hover:brightness-110"
+                        >
+                          Save Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFeedbackMode('idle')}
+                          className="rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.12]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-lg leading-relaxed text-white">
+                      {result.suggested_answer}
+                    </p>
+                  )}
+                </div>
+
+                {/* Agent Feedback Controls */}
+                <div className="mt-4 border-t border-white/10 pt-3">
+                  {feedbackMode === 'submitted' ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300">
+                      <Check className="h-3.5 w-3.5" />
+                      Feedback recorded ({feedbackAction})
+                    </span>
+                  ) : feedbackMode === 'rejecting' ? (
+                    <div className="space-y-2">
+                      <span className="block text-xs font-medium text-slate-300">
+                        Select rejection reason:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {['Wrong info', 'Wrong program', 'Not relevant', 'Tone', 'Other'].map(
+                          (reason) => (
+                            <button
+                              key={reason}
+                              type="button"
+                              onClick={() => {
+                                setRejectReason(reason)
+                                submitFeedback('reject', reason)
+                              }}
+                              className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+                                rejectReason === reason
+                                  ? 'border-rose-400/40 bg-rose-500/20 text-rose-200'
+                                  : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]'
+                              }`}
+                            >
+                              {reason}
+                            </button>
+                          ),
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setFeedbackMode('idle')}
+                          className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:text-slate-200"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                        Agent Feedback:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => submitFeedback('accept')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-emerald-400/20"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditedScript(result.suggested_answer)
+                          setFeedbackMode('editing')
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-white/[0.12]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFeedbackMode('rejecting')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-400/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 transition hover:bg-rose-500/20"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Reject
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {result.supervisor_summary && (
@@ -605,6 +757,7 @@ export default function App() {
                     <span className="block text-slate-400">Guardrail Status</span>
                     <span className="font-mono font-semibold text-slate-50">
                       {result.trace.guardrail_triggered}
+                      {result.trace.pii_redacted ? ' + pii_redacted' : ''}
                     </span>
                   </div>
                 </div>
