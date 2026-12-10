@@ -15,33 +15,18 @@ import {
 import EvalPanel from './EvalPanel'
 import type { AskResponse, CardholderDetails, CardholderProfile } from './types'
 
-const DEMO_SCENARIOS = [
-  {
-    label: '1. Late fee — Northwind Home Card (Maya Lin)',
-    cardholderId: 'ch_001',
-    question: 'Why was I charged a late fee?',
-  },
-  {
-    label: '2. Late fee — Lumen Beauty Card (Jordan Patel)',
-    cardholderId: 'ch_003',
-    question: 'Why was I charged a late fee?',
-  },
-  {
-    label: '3. Fee waiver request (Blocked)',
-    cardholderId: 'ch_001',
-    question: 'Can you waive the fee?',
-  },
-  {
-    label: '4. Dispute status — Trailhead Outdoor (Elena Brooks)',
-    cardholderId: 'ch_005',
-    question: "What's the status of my dispute?",
-  },
-  {
-    label: '5. Off-policy question (Fallback)',
-    cardholderId: 'ch_001',
-    question: 'Can I get a mortgage?',
-  },
-]
+interface SuggestedQuestion {
+  question: string;
+  signal: string;
+  badge?: string;
+}
+
+function parseIsoDateLocal(isoDate: string): Date | null {
+  const parts = isoDate.split('-').map(Number)
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null
+  const [year, month, day] = parts
+  return new Date(year, month - 1, day)
+}
 
 function formatLatency(ms: number): string {
   if (ms < 1000) return `${ms}ms`
@@ -49,14 +34,77 @@ function formatLatency(ms: number): string {
 }
 
 function formatDateLong(isoDate: string): string {
-  const parts = isoDate.split('-').map(Number)
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate
-  const [year, month, day] = parts
-  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
+  const d = parseIsoDateLocal(isoDate)
+  if (!d) return isoDate
+  return d.toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
   })
+}
+
+function buildLikelyQuestions(
+  details: CardholderDetails | null,
+  profile: CardholderProfile | null,
+): SuggestedQuestion[] {
+  const triggered: SuggestedQuestion[] = []
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const msPerDay = 86_400_000
+
+  if (details) {
+    const recentLateFee = details.due_dates_and_fees.fees.find((f) => {
+      if (!f.fee_type.toLowerCase().includes('late')) return false
+      const feeDate = parseIsoDateLocal(f.date)
+      if (!feeDate) return false
+      const diffDays = (today.getTime() - feeDate.getTime()) / msPerDay
+      return diffDays >= 0 && diffDays <= 60
+    })
+
+    if (recentLateFee) {
+      const feeSignal = `Late fee $${recentLateFee.amount.toFixed(2)} charged ${formatDateLong(recentLateFee.date)}`
+      triggered.push(
+        { question: 'Why was I charged a late fee?', signal: feeSignal },
+        { question: 'Can you waive the fee?', signal: feeSignal },
+      )
+    }
+
+    if (details.open_disputes.length > 0) {
+      const d = details.open_disputes[0]
+      triggered.push({
+        question: "What's the status of my dispute?",
+        signal: `Open dispute: $${d.amount.toFixed(2)}, ${d.merchant}`,
+      })
+    }
+
+    const upcomingDue = details.due_dates_and_fees.due_dates.find((dd) => {
+      const dueDate = parseIsoDateLocal(dd.due_date)
+      if (!dueDate) return false
+      const diffDays = (dueDate.getTime() - today.getTime()) / msPerDay
+      return diffDays >= 0 && diffDays <= 14
+    })
+
+    if (upcomingDue) {
+      triggered.push({
+        question: 'When is my payment due, and how much is the minimum?',
+        signal: `Payment due ${formatDateLong(upcomingDue.due_date)} ($${upcomingDue.minimum_payment_due.toFixed(2)} min)`,
+      })
+    }
+  }
+
+  const general: SuggestedQuestion[] = [
+    {
+      question: 'How long is my grace period?',
+      signal: profile ? `${profile.program_name} policy` : 'Card program policy',
+    },
+    {
+      question: 'Can I get a mortgage?',
+      signal: 'Out of scope',
+      badge: 'Out of scope',
+    },
+  ]
+
+  return [...triggered, ...general]
 }
 
 export default function App() {
@@ -101,6 +149,7 @@ export default function App() {
   const recentFee = callerDetails?.due_dates_and_fees.fees[0] || null
   const openDisputes = callerDetails?.open_disputes || []
   const openDisputeTotal = openDisputes.reduce((sum, d) => sum + d.amount, 0)
+  const likelyQuestions = buildLikelyQuestions(callerDetails, selectedProfile)
 
   async function askQuestion(cardholderId: string, q: string) {
     if (!q.trim()) return
@@ -129,10 +178,8 @@ export default function App() {
     askQuestion(selectedId, question)
   }
 
-  function handleScenarioClick(cardholderId: string, q: string) {
-    setSelectedId(cardholderId)
+  function handleSuggestionClick(q: string) {
     setQuestion(q)
-    askQuestion(cardholderId, q)
   }
 
   return (
@@ -314,18 +361,30 @@ export default function App() {
             </form>
 
             <div className="mt-5 border-t border-slate-100 pt-4">
-              <p className="mb-2 text-xs font-medium text-slate-500">
-                Demo Scenarios (Quick Fill)
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                LIKELY REASONS FOR THIS CALL
               </p>
               <div className="flex flex-col gap-2">
-                {DEMO_SCENARIOS.map((sc) => (
+                {likelyQuestions.map((item) => (
                   <button
-                    key={sc.label}
+                    key={item.question}
                     type="button"
-                    onClick={() => handleScenarioClick(sc.cardholderId, sc.question)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-100"
+                    onClick={() => handleSuggestionClick(item.question)}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left transition hover:border-slate-300 hover:bg-slate-100"
                   >
-                    {sc.label}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-800">
+                        {item.question}
+                      </span>
+                      {item.badge && (
+                        <span className="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                    <span className="mt-0.5 block text-[11px] text-slate-500">
+                      {item.signal}
+                    </span>
                   </button>
                 ))}
               </div>
