@@ -13,7 +13,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import EvalPanel from './EvalPanel'
-import type { AskResponse, CardholderProfile } from './types'
+import type { AskResponse, CardholderDetails, CardholderProfile } from './types'
 
 const DEMO_SCENARIOS = [
   {
@@ -48,10 +48,22 @@ function formatLatency(ms: number): string {
   return `${(ms / 1000).toFixed(2)}s`
 }
 
+function formatDateLong(isoDate: string): string {
+  const parts = isoDate.split('-').map(Number)
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate
+  const [year, month, day] = parts
+  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<'console' | 'evals'>('console')
   const [cardholders, setCardholders] = useState<CardholderProfile[]>([])
   const [selectedId, setSelectedId] = useState<string>('ch_001')
+  const [callerDetails, setCallerDetails] = useState<CardholderDetails | null>(null)
   const [question, setQuestion] = useState<string>('')
   const [loading, setLoading] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
@@ -73,7 +85,22 @@ export default function App() {
       .catch((err) => setError(err.message))
   }, [])
 
+  useEffect(() => {
+    if (!selectedId) return
+    fetch(`/api/cardholders/${selectedId}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: CardholderDetails | null) => {
+        if (data) setCallerDetails(data)
+      })
+      .catch(() => {})
+  }, [selectedId])
+
   const selectedProfile = cardholders.find((c) => c.cardholder_id === selectedId) || null
+  const nextDue = callerDetails?.due_dates_and_fees.due_dates[0] || null
+  const lastPayment = callerDetails?.payments[0] || null
+  const recentFee = callerDetails?.due_dates_and_fees.fees[0] || null
+  const openDisputes = callerDetails?.open_disputes || []
+  const openDisputeTotal = openDisputes.reduce((sum, d) => sum + d.amount, 0)
 
   async function askQuestion(cardholderId: string, q: string) {
     if (!q.trim()) return
@@ -168,7 +195,7 @@ export default function App() {
               htmlFor="cardholder-select"
               className="block text-xs font-semibold uppercase tracking-wider text-slate-500"
             >
-              Active Cardholder
+              CALLER ON THE LINE
             </label>
             <select
               id="cardholder-select"
@@ -182,43 +209,79 @@ export default function App() {
                 </option>
               ))}
             </select>
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              Demo: in production the caller is identified by the phone system.
+            </p>
 
             {selectedProfile && (
               <div className="mt-4 rounded-lg bg-slate-50 p-3.5 text-xs text-slate-700">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-900">
-                    {selectedProfile.program_name}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-slate-900">
+                      {selectedProfile.name}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3" />
+                      Identity Verified
+                    </span>
+                  </div>
                   <span className="rounded bg-slate-200 px-2 py-0.5 font-mono text-[11px] text-slate-800">
                     {selectedProfile.masked_card_number}
                   </span>
                 </div>
-                <div className="mt-2.5 grid grid-cols-2 gap-2 text-slate-600">
-                  <div>
-                    <span className="block text-[11px] text-slate-400">Balance</span>
-                    <span className="font-medium text-slate-900">
-                      ${selectedProfile.current_balance.toFixed(2)}
-                    </span>
+
+                <dl className="mt-3 space-y-2 text-slate-600">
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-[11px] text-slate-400">Card program</dt>
+                    <dd className="text-right font-medium text-slate-900">
+                      {selectedProfile.program_name}
+                    </dd>
                   </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-400">Credit Limit</span>
-                    <span className="font-medium text-slate-900">
-                      ${selectedProfile.credit_limit.toFixed(2)}
-                    </span>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-[11px] text-slate-400">Next payment due</dt>
+                    <dd className="text-right font-medium text-slate-900">
+                      {nextDue
+                        ? `${formatDateLong(nextDue.due_date)} ($${nextDue.minimum_payment_due.toFixed(2)} min)`
+                        : '—'}
+                    </dd>
                   </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-400">Status</span>
-                    <span className="font-medium text-slate-900">
-                      {selectedProfile.account_status}
-                    </span>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-[11px] text-slate-400">Last payment</dt>
+                    <dd className="flex items-center justify-end gap-1.5 text-right font-medium text-slate-900">
+                      {lastPayment ? (
+                        <>
+                          <span>
+                            ${lastPayment.amount.toFixed(2)} on{' '}
+                            {formatDateLong(lastPayment.payment_date)}
+                          </span>
+                          {!lastPayment.on_time && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                              Late
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        'None'
+                      )}
+                    </dd>
                   </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-400">AutoPay</span>
-                    <span className="font-medium text-slate-900">
-                      {selectedProfile.autopay_enabled ? 'Enabled' : 'Off'}
-                    </span>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-[11px] text-slate-400">Recent fees</dt>
+                    <dd className="text-right font-medium text-slate-900">
+                      {recentFee
+                        ? `${recentFee.fee_type} ($${recentFee.amount.toFixed(2)}, ${formatDateLong(recentFee.date)})`
+                        : 'None'}
+                    </dd>
                   </div>
-                </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-[11px] text-slate-400">Open disputes</dt>
+                    <dd className="text-right font-medium text-slate-900">
+                      {openDisputes.length > 0
+                        ? `${openDisputes.length} ($${openDisputeTotal.toFixed(2)})`
+                        : 'None'}
+                    </dd>
+                  </div>
+                </dl>
               </div>
             )}
           </div>

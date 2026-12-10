@@ -10,6 +10,41 @@ export interface CardholderProfile {
   autopay_enabled: boolean;
 }
 
+export interface CardholderDetails {
+  profile: CardholderProfile;
+  due_dates_and_fees: {
+    due_dates: {
+      statement_id: string;
+      due_date: string;
+      minimum_payment_due: number;
+      status: string;
+    }[];
+    fees: {
+      fee_id: string;
+      date: string;
+      fee_type: string;
+      amount: number;
+      reason: string;
+    }[];
+  };
+  payments: {
+    payment_id: string;
+    payment_date: string;
+    due_date: string;
+    amount: number;
+    method: string;
+    on_time: boolean;
+  }[];
+  open_disputes: {
+    dispute_id: string;
+    opened_date: string;
+    merchant: string;
+    amount: number;
+    status: string;
+    expected_resolution_date: string;
+  }[];
+}
+
 export interface PolicyCitation {
   type: 'policy';
   program_name: string;
