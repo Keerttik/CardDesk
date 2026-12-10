@@ -80,6 +80,24 @@ def _normalize_dollar(raw: str) -> str:
         return raw.strip()
 
 
+def _exact_dollar(raw: str) -> str:
+    """Strip commas without padding decimals, so $184.5 does not match $184.50."""
+    return raw.replace(",", "").strip()
+
+
+def has_malformed_characters(text: str) -> bool:
+    """Return True if text contains characters outside basic Latin, standard punctuation, and $."""
+    allowed_extra = {"\n", "\r", "\t", "’", "‘", "“", "”", "—", "–"}
+    for ch in text:
+        code = ord(ch)
+        if 0x20 <= code <= 0x7E:
+            continue
+        if ch in allowed_extra:
+            continue
+        return True
+    return False
+
+
 def _normalize_percent(raw: str) -> str:
     cleaned = raw.replace("%", "").strip()
     try:
@@ -99,10 +117,13 @@ def _normalize_date(raw: str) -> Optional[str]:
     return None
 
 
-def extract_numbers_and_dates(text: str) -> dict[str, set[str]]:
-    """Extract normalized dollar amounts, percentages, and dates from text."""
+def extract_numbers_and_dates(
+    text: str, exact_dollars: bool = False
+) -> dict[str, set[str]]:
+    """Extract dollar amounts, percentages, and dates from text."""
+    dollar_fn = _exact_dollar if exact_dollars else _normalize_dollar
     dollars = {
-        _normalize_dollar(m)
+        dollar_fn(m)
         for m in re.findall(r"\$\d[\d,]*(?:\.\d{1,2})?", text)
     }
     percents = {
@@ -127,11 +148,12 @@ def verify_numeric_grounding(answer: str, source_texts: list[str]) -> tuple[bool
     """
     Verify every dollar amount, percentage, and date in `answer` appears in
     `source_texts` (tool outputs + retrieved policy chunks).
+    Dollar amounts are matched with exact decimal formatting ($184.5 != $184.50).
     Returns (is_grounded, ungrounded_items).
     """
-    answer_vals = extract_numbers_and_dates(answer)
+    answer_vals = extract_numbers_and_dates(answer, exact_dollars=True)
     combined_source = "\n".join(source_texts)
-    source_vals = extract_numbers_and_dates(combined_source)
+    source_vals = extract_numbers_and_dates(combined_source, exact_dollars=True)
 
     ungrounded: list[str] = []
     for d in sorted(answer_vals["dollars"]):

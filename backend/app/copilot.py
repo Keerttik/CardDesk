@@ -7,6 +7,7 @@ from app.guardrails import (
     FALLBACK_ANSWER,
     build_supervisor_summary,
     detect_waiver_request,
+    has_malformed_characters,
     is_account_or_policy_related,
     verify_numeric_grounding,
 )
@@ -221,17 +222,28 @@ async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
             latency_ms=latency_ms,
         )
 
-    # Build grounded prompt and source texts for post-generation numeric verification
+    # Build grounded prompt with pre-formatted 2-decimal money strings
+    _MONEY_KEYS = {"credit_limit", "current_balance", "statement_balance", "minimum_payment_due", "amount"}
+
+    def _format_money(obj):
+        if isinstance(obj, dict):
+            return {
+                k: f"${v:.2f}" if k in _MONEY_KEYS and isinstance(v, (int, float)) else _format_money(v)
+                for k, v in obj.items()
+            }
+        if isinstance(obj, list):
+            return [_format_money(item) for item in obj]
+        return obj
+
     policy_blocks = [
         f"[{c.program_name} - {c.section_title}]: {c.content}"
         for c, _ in retrieved
     ]
-    account_context = {
+    account_context = _format_money({
         "profile": profile.model_dump(),
         **tool_data,
-    }
+    })
     account_json = json.dumps(account_context, indent=2)
-    # Include formatted dollar amounts (e.g., $39.00, $184.50) in source_texts alongside JSON
     formatted_account_lines = [c.summary for c in account_citations] + [
         f"Credit limit: ${profile.credit_limit:.2f}, Current balance: ${profile.current_balance:.2f}"
     ]
@@ -246,14 +258,20 @@ async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
         f"Provide a 2-4 sentence suggested answer for the agent."
     )
 
-    # 5. LLM GENERATION (temperature=0)
+    # 5. LLM GENERATION (temperature=0) + Malformed Output Retry
     raw_answer = await generate_suggested_answer(user_prompt)
+    if has_malformed_characters(raw_answer):
+        raw_answer = await generate_suggested_answer(user_prompt)
 
     guardrail_triggered = "none"
     status = "answered"
     final_answer = raw_answer
 
-    if "i don't know" in raw_answer.lower():
+    if has_malformed_characters(raw_answer):
+        final_answer = FALLBACK_ANSWER
+        status = "insufficient_information"
+        guardrail_triggered = "malformed_output"
+    elif "i don't know" in raw_answer.lower():
         final_answer = FALLBACK_ANSWER
         status = "insufficient_information"
         guardrail_triggered = "idk_triggered"
