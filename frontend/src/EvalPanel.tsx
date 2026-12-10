@@ -1,5 +1,12 @@
-import { useEffect, useState } from 'react'
-import { CheckCircle2, Play, ShieldCheck, XCircle } from 'lucide-react'
+import { Fragment, useEffect, useState } from 'react'
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Play,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react'
 import type { EvalRunResponse, EvalTestCase } from './types'
 
 export default function EvalPanel() {
@@ -7,6 +14,7 @@ export default function EvalPanel() {
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [report, setReport] = useState<EvalRunResponse | null>(null)
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     fetch('/api/eval/cases')
@@ -14,6 +22,18 @@ export default function EvalPanel() {
       .then((data) => setCases(data.cases || []))
       .catch(() => {})
   }, [])
+
+  function toggleRow(id: string) {
+    setExpandedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+  }
 
   async function handleRunEvals() {
     setRunning(true)
@@ -38,7 +58,7 @@ export default function EvalPanel() {
             Deterministic Evaluation Suite
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            {cases.length} test cases checking key-fact accuracy, program isolation, and guardrail enforcement (no LLM judge).
+            {cases.length} test cases checking key-fact accuracy, program isolation, and guardrail enforcement (no LLM judge). Click any row to inspect details.
           </p>
         </div>
         <button
@@ -107,6 +127,7 @@ export default function EvalPanel() {
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-white/10 bg-white/[0.05] text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               <tr>
+                <th className="w-8 px-3 py-3" />
                 <th className="px-4 py-3">Case</th>
                 <th className="px-4 py-3">Question</th>
                 <th className="px-4 py-3">Program</th>
@@ -118,63 +139,142 @@ export default function EvalPanel() {
             <tbody className="divide-y divide-white/10">
               {(report ? report.results : cases).map((row) => {
                 const isResult = 'passed' in row
+                const isOpen = expandedIds.has(row.id)
                 return (
-                  <tr key={row.id} className="align-top transition hover:bg-white/[0.04]">
-                    <td className="px-4 py-3">
-                      <div className="font-mono font-semibold text-slate-50">{row.id}</div>
-                      <div className="text-[11px] text-slate-400">{row.category}</div>
-                    </td>
-                    <td className="max-w-xs px-4 py-3">
-                      <div className="font-medium text-slate-50">{row.question}</div>
-                      {isResult && row.actual_answer && (
-                        <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
-                          {row.actual_answer}
-                        </p>
-                      )}
-                      {isResult && row.error && (
-                        <p className="mt-1 text-[11px] font-medium text-rose-300">{row.error}</p>
-                      )}
-                      {isResult && row.missing_facts.length > 0 && !row.error && (
-                        <p className="mt-1 text-[11px] text-rose-300">
-                          Missing facts: {row.missing_facts.join(', ')}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="font-medium text-slate-200">{row.expected_program}</span>
-                      {isResult && !row.program_passed && (
-                        <div className="text-[11px] text-rose-300">
-                          Got: {row.actual_program || 'none'}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[11px]">
-                      <span className="rounded-md border border-white/10 bg-white/[0.06] px-2 py-0.5 text-slate-200">
-                        {row.expected_guardrail}
-                      </span>
-                      {isResult && !row.guardrail_passed && (
-                        <div className="mt-1 text-rose-300">Got: {row.actual_guardrail}</div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {!isResult ? (
-                        <span className="text-slate-400">Not run</span>
-                      ) : row.passed ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/15 px-2.5 py-0.5 font-semibold text-emerald-300">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Pass
+                  <Fragment key={row.id}>
+                    <tr
+                      onClick={() => toggleRow(row.id)}
+                      className="cursor-pointer align-top transition hover:bg-white/[0.04]"
+                    >
+                      <td className="px-3 py-3.5 text-slate-400">
+                        {isOpen ? (
+                          <ChevronDown className="h-4 w-4 text-slate-200" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4" />
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-mono font-semibold text-slate-50">{row.id}</div>
+                        <div className="text-[11px] text-slate-400">{row.category}</div>
+                      </td>
+                      <td className="max-w-xs px-4 py-3">
+                        <div className="font-medium text-slate-50">{row.question}</div>
+                        {isResult && row.error && (
+                          <p className="mt-1 text-[11px] font-medium text-rose-300">{row.error}</p>
+                        )}
+                        {isResult && row.missing_facts.length > 0 && !row.error && (
+                          <p className="mt-1 text-[11px] text-rose-300">
+                            Missing facts: {row.missing_facts.join(', ')}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="font-medium text-slate-200">{row.expected_program}</span>
+                        {isResult && !row.program_passed && (
+                          <div className="text-[11px] text-rose-300">
+                            Got: {row.actual_program || 'none'}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px]">
+                        <span className="rounded-md border border-white/10 bg-white/[0.06] px-2 py-0.5 text-slate-200">
+                          {row.expected_guardrail}
                         </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/30 bg-rose-400/15 px-2.5 py-0.5 font-semibold text-rose-300">
-                          <XCircle className="h-3.5 w-3.5" />
-                          Fail
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[11px] tabular-nums text-slate-300">
-                      {isResult ? `${row.latency_ms}ms` : '—'}
-                    </td>
-                  </tr>
+                        {isResult && !row.guardrail_passed && (
+                          <div className="mt-1 text-rose-300">Got: {row.actual_guardrail}</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {!isResult ? (
+                          <span className="text-slate-400">Not run</span>
+                        ) : row.passed ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/15 px-2.5 py-0.5 font-semibold text-emerald-300">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Pass
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/30 bg-rose-400/15 px-2.5 py-0.5 font-semibold text-rose-300">
+                            <XCircle className="h-3.5 w-3.5" />
+                            Fail
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px] tabular-nums text-slate-300">
+                        {isResult ? `${row.latency_ms}ms` : '—'}
+                      </td>
+                    </tr>
+
+                    {isOpen && (
+                      <tr className="bg-white/[0.04]">
+                        <td colSpan={7} className="px-6 py-4">
+                          <div className="grid grid-cols-1 gap-4 rounded-xl border border-white/10 bg-white/[0.05] p-4 sm:grid-cols-2">
+                            <div className="space-y-2">
+                              <div>
+                                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                  Cardholder ID
+                                </span>
+                                <p className="mt-0.5 font-mono text-xs text-slate-100">
+                                  {row.cardholder_id}
+                                </p>
+                              </div>
+                              <div>
+                                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                  Expected Key Facts
+                                </span>
+                                <div className="mt-1 flex flex-wrap gap-1.5">
+                                  {row.expected_key_facts.map((fact) => {
+                                    const isMissing =
+                                      isResult && row.missing_facts.includes(fact)
+                                    return (
+                                      <span
+                                        key={fact}
+                                        className={`rounded-md border px-2 py-0.5 font-mono text-[11px] tabular-nums ${
+                                          isMissing
+                                            ? 'border-rose-400/30 bg-rose-400/15 text-rose-300'
+                                            : 'border-white/15 bg-white/[0.08] text-slate-100'
+                                        }`}
+                                      >
+                                        {fact}
+                                      </span>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="space-y-2">
+                              <div>
+                                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                  {isResult ? 'Actual Answer' : 'Status'}
+                                </span>
+                                <p className="mt-0.5 text-xs leading-relaxed text-slate-200">
+                                  {isResult
+                                    ? row.actual_answer || row.error || 'No answer returned.'
+                                    : 'Run evals to view the actual generated answer and guardrail result.'}
+                                </p>
+                              </div>
+                              {isResult && (
+                                <div className="flex flex-wrap gap-3 pt-1 text-[11px] text-slate-300">
+                                  <span>
+                                    Program:{' '}
+                                    <strong className="text-slate-100">
+                                      {row.actual_program || 'none'}
+                                    </strong>
+                                  </span>
+                                  <span>
+                                    Guardrail:{' '}
+                                    <strong className="font-mono text-slate-100">
+                                      {row.actual_guardrail}
+                                    </strong>
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 )
               })}
             </tbody>
