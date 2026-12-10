@@ -756,8 +756,11 @@ export default function App() {
                   <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3">
                     <span className="block text-slate-400">Guardrail Status</span>
                     <span className="font-mono font-semibold text-slate-50">
-                      {result.trace.guardrail_triggered}
-                      {result.trace.pii_redacted ? ' + pii_redacted' : ''}
+                      {result.trace.pii_redacted
+                        ? result.trace.guardrail_triggered === 'none'
+                          ? 'pii_redacted'
+                          : `${result.trace.guardrail_triggered} + pii_redacted`
+                        : result.trace.guardrail_triggered}
                     </span>
                   </div>
                 </div>

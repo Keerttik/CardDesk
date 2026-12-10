@@ -13,7 +13,7 @@ const WORKFLOW_STEPS: WorkflowStep[] = [
   { step: 3, text: "Agent enters the customer's question" },
   {
     step: 4,
-    text: 'Pre-check guardrails: waiver/refund/credit requests blocked by rules before any LLM call',
+    text: 'Pre-check guardrails: prompt injection blocked, sensitive data masked, and waiver/refund/credit requests blocked, all by rules before any LLM call.',
     tone: 'amber',
   },
   {
@@ -104,7 +104,6 @@ const SUCCESS_METRICS = [
 
 const ROADMAP_ITEMS = [
   'Pilot with a small agent group; compare handle time vs control',
-  'Feedback buttons on each answer (helpful / wrong) feeding QA',
   'Live call transcription to pre-fill the question',
   'More intents: payments, rewards, card replacement',
   'Automate simple, low-risk questions (e.g. due dates) once accuracy is proven',

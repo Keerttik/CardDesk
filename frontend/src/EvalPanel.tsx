@@ -14,6 +14,7 @@ export default function EvalPanel() {
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [report, setReport] = useState<EvalRunResponse | null>(null)
+  const [liveResults, setLiveResults] = useState<Record<string, EvalRunResponse['results'][number]>>({})
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
   const [feedback, setFeedback] = useState<FeedbackSummary | null>(null)
 
@@ -40,18 +41,27 @@ export default function EvalPanel() {
     })
   }
 
-  async function handleRunEvals() {
+  function handleRunEvals() {
     setRunning(true)
     setError(null)
-    try {
-      const res = await fetch('/api/eval/run', { method: 'POST' })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.detail || 'Eval run failed')
-      setReport(data)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error')
-    } finally {
+    setReport(null)
+    setLiveResults({})
+
+    const es = new EventSource('/api/eval/stream')
+    es.addEventListener('case', (ev) => {
+      const item = JSON.parse((ev as MessageEvent).data)
+      setLiveResults((prev) => ({ ...prev, [item.id]: item }))
+    })
+    es.addEventListener('done', (ev) => {
+      const summary: EvalRunResponse = JSON.parse((ev as MessageEvent).data)
+      setReport(summary)
       setRunning(false)
+      es.close()
+    })
+    es.onerror = () => {
+      setError('Eval stream connection interrupted.')
+      setRunning(false)
+      es.close()
     }
   }
 
@@ -177,7 +187,10 @@ export default function EvalPanel() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/10">
-              {(report ? report.results : cases).map((row) => {
+              {(report
+                ? report.results
+                : cases.map((c) => liveResults[c.id] || c)
+              ).map((row) => {
                 const isResult = 'passed' in row
                 const isOpen = expandedIds.has(row.id)
                 return (

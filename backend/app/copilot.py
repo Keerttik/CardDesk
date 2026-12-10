@@ -1,10 +1,15 @@
 """Core CardDesk Copilot orchestration with deterministic guardrails, citations, and trace."""
 
+import asyncio
 import json
+import logging
 import re
 import time
 from datetime import datetime
+import httpx
 from app import tools
+
+logger = logging.getLogger("carddesk.copilot")
 from app.guardrails import (
     FALLBACK_ANSWER,
     INJECTION_ANSWER,
@@ -303,13 +308,43 @@ async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
         f"Provide a 2-4 sentence suggested answer for the agent."
     )
 
-    # 5. LLM GENERATION (temperature=0) + Malformed Output Retry
-    raw_answer = await generate_suggested_answer(user_prompt)
-    if has_malformed_characters(raw_answer):
-        raw_answer = await generate_suggested_answer(user_prompt)
-
+    # 5. LLM GENERATION (temperature=0, 15s timeout) + Malformed Output Retry (at most once)
     guardrail_triggered = "none"
     status = "answered"
+    try:
+        raw_answer = await asyncio.wait_for(
+            generate_suggested_answer(user_prompt), timeout=15.0
+        )
+        if has_malformed_characters(raw_answer):
+            raw_answer = await asyncio.wait_for(
+                generate_suggested_answer(user_prompt), timeout=15.0
+            )
+    except (asyncio.TimeoutError, httpx.TimeoutException):
+        logger.warning("LLM call timed out after 15s for cardholder %s.", cardholder_id)
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        return AskResponse(
+            suggested_answer=FALLBACK_ANSWER,
+            status="insufficient_information",
+            citations=[],
+            trace=ReasoningTrace(
+                program_detected=profile.program_name,
+                program_id=profile.program_id,
+                tools_called=all_tool_traces,
+                documents_retrieved=[
+                    RetrievedDocTrace(
+                        chunk_id=c.chunk_id,
+                        program_id=c.program_id,
+                        section_title=c.section_title,
+                        score=score,
+                    )
+                    for c, score in retrieved
+                ],
+                guardrail_triggered="timeout",
+                pii_redacted=pii_redacted,
+            ),
+            latency_ms=latency_ms,
+        )
+
     final_answer = raw_answer
 
     if has_malformed_characters(raw_answer):

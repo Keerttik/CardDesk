@@ -4,11 +4,11 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from app import tools
 from app.copilot import handle_ask
-from app.eval_suite import EVAL_CASES, run_eval_suite
+from app.eval_suite import EVAL_CASES, iter_eval_stream, run_eval_suite
 from app.guardrails import redact_sensitive_data
 from app.models import (
     AskRequest,
@@ -80,6 +80,15 @@ async def get_eval_cases():
 @app.post("/api/eval/run", response_model=EvalRunResponse)
 async def run_evals():
     return await run_eval_suite()
+
+
+@app.get("/api/eval/stream")
+async def stream_evals():
+    return StreamingResponse(
+        iter_eval_stream(batch_size=2),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/feedback")

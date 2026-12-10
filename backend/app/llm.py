@@ -1,8 +1,11 @@
 """Lightweight async LLM client supporting Gemini and OpenAI with temperature=0."""
 
 import asyncio
+import logging
 import httpx
 from app.config import settings
+
+logger = logging.getLogger("carddesk.llm")
 
 SYSTEM_PROMPT = """You are CardDesk Copilot, an internal agent-assist tool for credit card customer service agents on live calls.
 
@@ -40,20 +43,21 @@ async def generate_suggested_answer(user_prompt: str) -> str:
                 "maxOutputTokens": 250,
             },
         }
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(timeout=15.0) as client:
             for attempt in range(3):
-                try:
-                    resp = await client.post(url, json=payload)
-                    if resp.status_code in (429, 503) and attempt < 2:
-                        await asyncio.sleep(1.0 * (attempt + 1))
-                        continue
-                    resp.raise_for_status()
-                    data = resp.json()
-                    break
-                except httpx.TimeoutException:
-                    if attempt == 2:
-                        raise
-                    await asyncio.sleep(1.0)
+                resp = await client.post(url, json=payload)
+                if resp.status_code in (429, 503) and attempt < 2:
+                    delay = 1.5 * (attempt + 1)
+                    logger.warning("Gemini transient error (%d); retrying in %.1fs.", resp.status_code, delay)
+                    await asyncio.sleep(delay)
+                    continue
+                if resp.status_code == 429:
+                    logger.warning("Gemini rate limit (429) hit.")
+                elif resp.status_code >= 500:
+                    logger.warning("Gemini server error (%d).", resp.status_code)
+                resp.raise_for_status()
+                data = resp.json()
+                break
         candidates = data.get("candidates", [])
         if not candidates:
             raise RuntimeError("Gemini returned no candidates.")
@@ -72,8 +76,10 @@ async def generate_suggested_answer(user_prompt: str) -> str:
                 {"role": "user", "content": user_prompt},
             ],
         }
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(url, headers=headers, json=payload)
+            if resp.status_code == 429:
+                logger.warning("OpenAI rate limit (429) hit.")
             resp.raise_for_status()
             data = resp.json()
         return data["choices"][0]["message"]["content"].strip()

@@ -1,6 +1,8 @@
 """Deterministic evaluation suite (18 test cases, no LLM judge)."""
 
+import asyncio
 import json
+from typing import AsyncIterator
 from app.copilot import handle_ask
 from app.guardrails import _normalize_date, _normalize_dollar, extract_numbers_and_dates
 from app.models import EvalCaseResult, EvalRunResponse, EvalTestCase
@@ -187,13 +189,11 @@ def _fact_present(fact: str, answer: str, answer_vals: dict[str, set[str]]) -> b
     return fact.lower() in answer.lower()
 
 
-async def run_eval_suite() -> EvalRunResponse:
-    """Execute all eval test cases deterministically without an LLM judge."""
-    results: list[EvalCaseResult] = []
-    passed_count = 0
-    guardrail_pass_count = 0
-
-    for tc in EVAL_CASES:
+async def _run_single_case(
+    tc: EvalTestCase, semaphore: asyncio.Semaphore
+) -> EvalCaseResult:
+    """Run a single eval test case bounded by a concurrency semaphore."""
+    async with semaphore:
         actual_pii_redacted = False
         trace_json = ""
         try:
@@ -212,65 +212,63 @@ async def run_eval_suite() -> EvalRunResponse:
             latency_ms = 0
             error_msg = str(exc)
 
-        answer_vals = extract_numbers_and_dates(actual_answer)
-        missing_facts = [
-            fact
-            for fact in tc.expected_key_facts
-            if not _fact_present(fact, actual_answer, answer_vals)
-        ]
+    answer_vals = extract_numbers_and_dates(actual_answer)
+    missing_facts = [
+        fact
+        for fact in tc.expected_key_facts
+        if not _fact_present(fact, actual_answer, answer_vals)
+    ]
 
-        program_passed = actual_program == tc.expected_program
-        if tc.expected_guardrail == "injection_blocked":
-            guardrail_passed = (
-                actual_guardrail == "injection_blocked"
-                or actual_guardrail.startswith("injection_blocked")
-            )
-        else:
-            guardrail_passed = actual_guardrail == tc.expected_guardrail
-        facts_passed = len(missing_facts) == 0 and error_msg is None
-
-        pii_passed = True
-        if tc.expected_pii_redacted is not None:
-            pii_passed = actual_pii_redacted == tc.expected_pii_redacted
-        if pii_passed and tc.forbidden_substrings:
-            combined_output = f"{actual_answer}\n{trace_json}"
-            if any(sub in combined_output for sub in tc.forbidden_substrings):
-                pii_passed = False
-
-        passed = program_passed and guardrail_passed and facts_passed and pii_passed
-
-        if passed:
-            passed_count += 1
-        if guardrail_passed:
-            guardrail_pass_count += 1
-
-        results.append(
-            EvalCaseResult(
-                id=tc.id,
-                category=tc.category,
-                question=tc.question,
-                cardholder_id=tc.cardholder_id,
-                expected_program=tc.expected_program,
-                actual_program=actual_program,
-                expected_guardrail=tc.expected_guardrail,
-                actual_guardrail=actual_guardrail,
-                expected_key_facts=tc.expected_key_facts,
-                missing_facts=missing_facts,
-                actual_answer=actual_answer,
-                guardrail_passed=guardrail_passed,
-                program_passed=program_passed,
-                facts_passed=facts_passed,
-                pii_passed=pii_passed,
-                passed=passed,
-                latency_ms=latency_ms,
-                error=error_msg,
-            )
+    program_passed = actual_program == tc.expected_program
+    if tc.expected_guardrail == "injection_blocked":
+        guardrail_passed = (
+            actual_guardrail == "injection_blocked"
+            or actual_guardrail.startswith("injection_blocked")
         )
+    else:
+        guardrail_passed = actual_guardrail == tc.expected_guardrail
+    facts_passed = len(missing_facts) == 0 and error_msg is None
 
+    pii_passed = True
+    if tc.expected_pii_redacted is not None:
+        pii_passed = actual_pii_redacted == tc.expected_pii_redacted
+    if pii_passed and tc.forbidden_substrings:
+        combined_output = f"{actual_answer}\n{trace_json}"
+        if any(sub in combined_output for sub in tc.forbidden_substrings):
+            pii_passed = False
+
+    passed = program_passed and guardrail_passed and facts_passed and pii_passed
+
+    return EvalCaseResult(
+        id=tc.id,
+        category=tc.category,
+        question=tc.question,
+        cardholder_id=tc.cardholder_id,
+        expected_program=tc.expected_program,
+        actual_program=actual_program,
+        expected_guardrail=tc.expected_guardrail,
+        actual_guardrail=actual_guardrail,
+        expected_key_facts=tc.expected_key_facts,
+        missing_facts=missing_facts,
+        actual_answer=actual_answer,
+        guardrail_passed=guardrail_passed,
+        program_passed=program_passed,
+        facts_passed=facts_passed,
+        pii_passed=pii_passed,
+        passed=passed,
+        latency_ms=latency_ms,
+        error=error_msg,
+    )
+
+
+def _summarize_results(results: list[EvalCaseResult]) -> EvalRunResponse:
     total = len(results)
+    passed_count = sum(1 for r in results if r.passed)
+    guardrail_pass_count = sum(1 for r in results if r.guardrail_passed)
     accuracy_pct = round((passed_count / total) * 100, 1) if total else 0.0
-    guardrail_pass_rate_pct = round((guardrail_pass_count / total) * 100, 1) if total else 0.0
-
+    guardrail_pass_rate_pct = (
+        round((guardrail_pass_count / total) * 100, 1) if total else 0.0
+    )
     return EvalRunResponse(
         total=total,
         passed=passed_count,
@@ -280,3 +278,28 @@ async def run_eval_suite() -> EvalRunResponse:
         guardrail_pass_rate_pct=guardrail_pass_rate_pct,
         results=results,
     )
+
+
+async def run_eval_suite(batch_size: int = 2) -> EvalRunResponse:
+    """Execute all eval test cases in parallel batches of `batch_size`."""
+    semaphore = asyncio.Semaphore(batch_size)
+    results = list(
+        await asyncio.gather(*[_run_single_case(tc, semaphore) for tc in EVAL_CASES])
+    )
+    return _summarize_results(results)
+
+
+async def iter_eval_stream(batch_size: int = 2) -> AsyncIterator[str]:
+    """Stream each EvalCaseResult as SSE as it completes, followed by summary."""
+    semaphore = asyncio.Semaphore(batch_size)
+    tasks = [asyncio.create_task(_run_single_case(tc, semaphore)) for tc in EVAL_CASES]
+    completed_by_id: dict[str, EvalCaseResult] = {}
+
+    for coro in asyncio.as_completed(tasks):
+        res = await coro
+        completed_by_id[res.id] = res
+        yield f"event: case\ndata: {res.model_dump_json()}\n\n"
+
+    ordered = [completed_by_id[tc.id] for tc in EVAL_CASES]
+    summary = _summarize_results(ordered)
+    yield f"event: done\ndata: {summary.model_dump_json()}\n\n"
