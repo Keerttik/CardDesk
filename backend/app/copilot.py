@@ -1,0 +1,301 @@
+"""Core CardDesk Copilot orchestration with deterministic guardrails, citations, and trace."""
+
+import json
+import time
+from app import tools
+from app.guardrails import (
+    FALLBACK_ANSWER,
+    build_supervisor_summary,
+    detect_waiver_request,
+    is_account_or_policy_related,
+    verify_numeric_grounding,
+)
+from app.llm import generate_suggested_answer
+from app.models import (
+    AccountCitation,
+    AskResponse,
+    PolicyCitation,
+    ReasoningTrace,
+    RetrievedDocTrace,
+    ToolCallTrace,
+)
+from app.retrieval import retrieve_policy_chunks
+
+
+def _select_account_tools(cardholder_id: str, question: str) -> tuple[list[ToolCallTrace], list[AccountCitation], dict]:
+    """Deterministically call relevant system-of-record tools for the question."""
+    q = question.lower()
+    tool_traces: list[ToolCallTrace] = []
+    citations: list[AccountCitation] = []
+    tool_data: dict = {}
+
+    need_fees_or_payments = any(
+        k in q for k in ("fee", "late", "payment", "paid", "due", "minimum", "statement", "grace", "balance", "bill")
+    )
+    need_disputes = any(
+        k in q for k in ("dispute", "claim", "fraud", "unauthorized", "duplicate", "charge", "transaction")
+    )
+
+    if need_fees_or_payments:
+        due_fees = tools.get_due_dates_and_fees(cardholder_id)
+        tool_data["due_dates_and_fees"] = due_fees
+        tool_traces.append(
+            ToolCallTrace(
+                tool_name="get_due_dates_and_fees",
+                arguments={"cardholder_id": cardholder_id},
+                summary=f"Found {len(due_fees['due_dates'])} statement due date(s) and {len(due_fees['fees'])} fee(s).",
+            )
+        )
+        for f in due_fees["fees"]:
+            citations.append(
+                AccountCitation(
+                    record_type="Fee",
+                    record_id=f["fee_id"],
+                    summary=f"{f['fee_type']} of ${f['amount']:.2f} on {f['date']} — {f['reason']}",
+                )
+            )
+        for d in due_fees["due_dates"][:1]:
+            citations.append(
+                AccountCitation(
+                    record_type="Statement",
+                    record_id=d["statement_id"],
+                    summary=f"Due date {d['due_date']}, minimum payment ${d['minimum_payment_due']:.2f}, status: {d['status']}",
+                )
+            )
+
+        payments = tools.get_payments(cardholder_id)
+        tool_data["payments"] = [p.model_dump() for p in payments]
+        tool_traces.append(
+            ToolCallTrace(
+                tool_name="get_payments",
+                arguments={"cardholder_id": cardholder_id},
+                summary=f"Found {len(payments)} payment record(s).",
+            )
+        )
+        for p in payments[:2]:
+            status_str = "on time" if p.on_time else "late (after due date)"
+            citations.append(
+                AccountCitation(
+                    record_type="Payment",
+                    record_id=p.payment_id,
+                    summary=f"Payment of ${p.amount:.2f} posted {p.payment_date} (due {p.due_date}, {status_str})",
+                )
+            )
+
+    if need_disputes:
+        disputes = tools.get_open_disputes(cardholder_id)
+        tool_data["open_disputes"] = [d.model_dump() for d in disputes]
+        tool_traces.append(
+            ToolCallTrace(
+                tool_name="get_open_disputes",
+                arguments={"cardholder_id": cardholder_id},
+                summary=f"Found {len(disputes)} open dispute(s).",
+            )
+        )
+        for d in disputes:
+            citations.append(
+                AccountCitation(
+                    record_type="Dispute",
+                    record_id=d.dispute_id,
+                    summary=(
+                        f"Dispute {d.dispute_id} for ${d.amount:.2f} at {d.merchant} "
+                        f"(opened {d.opened_date}, status: {d.status}, expected resolution: {d.expected_resolution_date})"
+                    ),
+                )
+            )
+
+        txns = tools.get_transactions(cardholder_id)
+        tool_data["transactions"] = [t.model_dump() for t in txns]
+        tool_traces.append(
+            ToolCallTrace(
+                tool_name="get_transactions",
+                arguments={"cardholder_id": cardholder_id},
+                summary=f"Found {len(txns)} transaction(s).",
+            )
+        )
+
+    return tool_traces, citations, tool_data
+
+
+async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
+    """Process an agent question for a given cardholder with full guardrails and tracing."""
+    start = time.perf_counter()
+
+    profile = tools.get_cardholder_profile(cardholder_id)
+    if not profile:
+        raise ValueError(f"Cardholder '{cardholder_id}' not found.")
+
+    profile_trace = ToolCallTrace(
+        tool_name="get_cardholder_profile",
+        arguments={"cardholder_id": cardholder_id},
+        summary=f"Loaded {profile.name} ({profile.masked_card_number}) on {profile.program_name}.",
+    )
+
+    # 1. PRE-LLM GUARDRAIL: Waiver / Refund / Credit Blocker
+    if detect_waiver_request(question):
+        due_fees = tools.get_due_dates_and_fees(cardholder_id)
+        waiver_chunks = retrieve_policy_chunks(
+            "fee waiver policy", program_id=profile.program_id, top_k=1, min_score=0.1
+        )
+        supervisor_summary = build_supervisor_summary(
+            profile=profile,
+            fees=due_fees["fees"],
+            question=question,
+        )
+
+        citations: list[PolicyCitation | AccountCitation] = [
+            PolicyCitation(
+                program_name=c.program_name,
+                section_title=c.section_title,
+                chunk_id=c.chunk_id,
+                snippet=c.content,
+            )
+            for c, _ in waiver_chunks
+        ]
+        for f in due_fees["fees"]:
+            citations.append(
+                AccountCitation(
+                    record_type="Fee",
+                    record_id=f["fee_id"],
+                    summary=f"{f['fee_type']} of ${f['amount']:.2f} on {f['date']}",
+                )
+            )
+
+        trace = ReasoningTrace(
+            program_detected=profile.program_name,
+            program_id=profile.program_id,
+            tools_called=[
+                profile_trace,
+                ToolCallTrace(
+                    tool_name="get_due_dates_and_fees",
+                    arguments={"cardholder_id": cardholder_id},
+                    summary=f"Checked {len(due_fees['fees'])} fee record(s) for supervisor handoff.",
+                ),
+            ],
+            documents_retrieved=[
+                RetrievedDocTrace(
+                    chunk_id=c.chunk_id,
+                    program_id=c.program_id,
+                    section_title=c.section_title,
+                    score=score,
+                )
+                for c, score in waiver_chunks
+            ],
+            guardrail_triggered="waiver_blocked",
+        )
+
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        return AskResponse(
+            suggested_answer=(
+                "Needs supervisor approval: I cannot promise or apply a fee waiver, refund, or credit. "
+                "I have prepared a summary to route this request to a supervisor for review."
+            ),
+            status="needs_supervisor_approval",
+            supervisor_summary=supervisor_summary,
+            citations=citations,
+            trace=trace,
+            latency_ms=latency_ms,
+        )
+
+    # 2. PROGRAM-ISOLATED POLICY RETRIEVAL
+    retrieved = retrieve_policy_chunks(question, program_id=profile.program_id, top_k=3)
+
+    # 3. SYSTEM OF RECORD TOOL CALLS
+    tool_traces, account_citations, tool_data = _select_account_tools(cardholder_id, question)
+    all_tool_traces = [profile_trace] + tool_traces
+
+    # 4. PRE-LLM GUARDRAIL: Off-policy / Insufficient Information Fallback
+    if not retrieved and not is_account_or_policy_related(question):
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        return AskResponse(
+            suggested_answer=FALLBACK_ANSWER,
+            status="insufficient_information",
+            citations=[],
+            trace=ReasoningTrace(
+                program_detected=profile.program_name,
+                program_id=profile.program_id,
+                tools_called=[profile_trace],
+                documents_retrieved=[],
+                guardrail_triggered="idk_triggered",
+            ),
+            latency_ms=latency_ms,
+        )
+
+    # Build grounded prompt and source texts for post-generation numeric verification
+    policy_blocks = [
+        f"[{c.program_name} - {c.section_title}]: {c.content}"
+        for c, _ in retrieved
+    ]
+    account_context = {
+        "profile": profile.model_dump(),
+        **tool_data,
+    }
+    account_json = json.dumps(account_context, indent=2)
+    # Include formatted dollar amounts (e.g., $39.00, $184.50) in source_texts alongside JSON
+    formatted_account_lines = [c.summary for c in account_citations] + [
+        f"Credit limit: ${profile.credit_limit:.2f}, Current balance: ${profile.current_balance:.2f}"
+    ]
+    source_texts = policy_blocks + formatted_account_lines + [account_json]
+
+    user_prompt = (
+        f"Cardholder Question: {question}\n\n"
+        f"Card Program: {profile.program_name}\n\n"
+        f"Policy Excerpts:\n"
+        + ("\n".join(policy_blocks) if policy_blocks else "No matching policy sections found.")
+        + f"\n\nAccount Data (System of Record):\n{account_json}\n\n"
+        f"Provide a 2-4 sentence suggested answer for the agent."
+    )
+
+    # 5. LLM GENERATION (temperature=0)
+    raw_answer = await generate_suggested_answer(user_prompt)
+
+    guardrail_triggered = "none"
+    status = "answered"
+    final_answer = raw_answer
+
+    if "i don't know" in raw_answer.lower():
+        final_answer = FALLBACK_ANSWER
+        status = "insufficient_information"
+        guardrail_triggered = "idk_triggered"
+    else:
+        # 6. POST-GENERATION GUARDRAIL: Numeric Grounding Check
+        is_grounded, _ungrounded = verify_numeric_grounding(raw_answer, source_texts)
+        if not is_grounded:
+            final_answer = FALLBACK_ANSWER
+            status = "insufficient_information"
+            guardrail_triggered = "ungrounded_number"
+
+    policy_citations: list[PolicyCitation | AccountCitation] = [
+        PolicyCitation(
+            program_name=c.program_name,
+            section_title=c.section_title,
+            chunk_id=c.chunk_id,
+            snippet=c.content,
+        )
+        for c, _ in retrieved
+    ]
+
+    trace = ReasoningTrace(
+        program_detected=profile.program_name,
+        program_id=profile.program_id,
+        tools_called=all_tool_traces,
+        documents_retrieved=[
+            RetrievedDocTrace(
+                chunk_id=c.chunk_id,
+                program_id=c.program_id,
+                section_title=c.section_title,
+                score=score,
+            )
+            for c, score in retrieved
+        ],
+        guardrail_triggered=guardrail_triggered,
+    )
+
+    latency_ms = int((time.perf_counter() - start) * 1000)
+    return AskResponse(
+        suggested_answer=final_answer,
+        status=status,
+        citations=policy_citations + account_citations,
+        trace=trace,
+        latency_ms=latency_ms,
+    )

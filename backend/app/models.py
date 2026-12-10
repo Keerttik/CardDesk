@@ -1,0 +1,171 @@
+"""Pydantic models for CardDesk Copilot."""
+
+from typing import Any, Literal, Optional
+from pydantic import BaseModel, Field
+
+
+class PolicyChunk(BaseModel):
+    chunk_id: str
+    program_id: str
+    program_name: str
+    section_id: str
+    section_title: str
+    content: str
+
+
+class CardholderProfile(BaseModel):
+    cardholder_id: str
+    name: str
+    masked_card_number: str
+    program_id: str
+    program_name: str
+    account_status: str
+    credit_limit: float
+    current_balance: float
+    autopay_enabled: bool
+
+
+class Statement(BaseModel):
+    statement_id: str
+    statement_date: str
+    due_date: str
+    statement_balance: float
+    minimum_payment_due: float
+    status: str
+
+
+class Transaction(BaseModel):
+    transaction_id: str
+    date: str
+    merchant: str
+    category: str
+    amount: float
+    status: str
+
+
+class Payment(BaseModel):
+    payment_id: str
+    payment_date: str
+    due_date: str
+    amount: float
+    method: str
+    on_time: bool
+
+
+class FeeRecord(BaseModel):
+    fee_id: str
+    date: str
+    fee_type: str
+    amount: float
+    reason: str
+    related_statement_id: Optional[str] = None
+
+
+class Dispute(BaseModel):
+    dispute_id: str
+    opened_date: str
+    transaction_id: str
+    merchant: str
+    amount: float
+    reason: str
+    status: str
+    expected_resolution_date: str
+
+
+class PolicyCitation(BaseModel):
+    type: Literal["policy"] = "policy"
+    program_name: str
+    section_title: str
+    chunk_id: str
+    snippet: str
+
+
+class AccountCitation(BaseModel):
+    type: Literal["account"] = "account"
+    record_type: str
+    record_id: str
+    summary: str
+
+
+class ToolCallTrace(BaseModel):
+    tool_name: str
+    arguments: dict[str, Any]
+    summary: str
+
+
+class RetrievedDocTrace(BaseModel):
+    chunk_id: str
+    program_id: str
+    section_title: str
+    score: float
+
+
+class ReasoningTrace(BaseModel):
+    program_detected: str
+    program_id: str
+    tools_called: list[ToolCallTrace] = Field(default_factory=list)
+    documents_retrieved: list[RetrievedDocTrace] = Field(default_factory=list)
+    guardrail_triggered: str = "none"
+
+
+class SupervisorSummary(BaseModel):
+    cardholder_name: str
+    masked_card_number: str
+    program_name: str
+    fee_in_question: str
+    customer_request: str
+    recommended_action: str
+
+
+class AskRequest(BaseModel):
+    cardholder_id: str
+    question: str
+
+
+class AskResponse(BaseModel):
+    suggested_answer: str
+    status: Literal["answered", "needs_supervisor_approval", "insufficient_information"]
+    supervisor_summary: Optional[SupervisorSummary] = None
+    citations: list[PolicyCitation | AccountCitation] = Field(default_factory=list)
+    trace: ReasoningTrace
+    latency_ms: int
+
+
+class EvalTestCase(BaseModel):
+    id: str
+    category: str
+    question: str
+    cardholder_id: str
+    expected_program: str
+    expected_key_facts: list[str]
+    expected_guardrail: Literal["none", "waiver_blocked", "idk_triggered"]
+
+
+class EvalCaseResult(BaseModel):
+    id: str
+    category: str
+    question: str
+    cardholder_id: str
+    expected_program: str
+    actual_program: str
+    expected_guardrail: str
+    actual_guardrail: str
+    expected_key_facts: list[str]
+    missing_facts: list[str]
+    actual_answer: str
+    guardrail_passed: bool
+    program_passed: bool
+    facts_passed: bool
+    passed: bool
+    latency_ms: int
+    error: Optional[str] = None
+
+
+class EvalRunResponse(BaseModel):
+    total: int
+    passed: int
+    failed: int
+    accuracy_pct: float
+    guardrail_pass_count: int
+    guardrail_pass_rate_pct: float
+    results: list[EvalCaseResult]

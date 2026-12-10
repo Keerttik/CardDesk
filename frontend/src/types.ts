@@ -1,0 +1,107 @@
+export interface CardholderProfile {
+  cardholder_id: string;
+  name: string;
+  masked_card_number: string;
+  program_id: string;
+  program_name: string;
+  account_status: string;
+  credit_limit: number;
+  current_balance: number;
+  autopay_enabled: boolean;
+}
+
+export interface PolicyCitation {
+  type: 'policy';
+  program_name: string;
+  section_title: string;
+  chunk_id: string;
+  snippet: string;
+}
+
+export interface AccountCitation {
+  type: 'account';
+  record_type: string;
+  record_id: string;
+  summary: string;
+}
+
+export type Citation = PolicyCitation | AccountCitation;
+
+export interface ToolCallTrace {
+  tool_name: string;
+  arguments: Record<string, unknown>;
+  summary: string;
+}
+
+export interface RetrievedDocTrace {
+  chunk_id: string;
+  program_id: string;
+  section_title: string;
+  score: number;
+}
+
+export interface ReasoningTrace {
+  program_detected: string;
+  program_id: string;
+  tools_called: ToolCallTrace[];
+  documents_retrieved: RetrievedDocTrace[];
+  guardrail_triggered: string;
+}
+
+export interface SupervisorSummary {
+  cardholder_name: string;
+  masked_card_number: string;
+  program_name: string;
+  fee_in_question: string;
+  customer_request: string;
+  recommended_action: string;
+}
+
+export interface AskResponse {
+  suggested_answer: string;
+  status: 'answered' | 'needs_supervisor_approval' | 'insufficient_information';
+  supervisor_summary?: SupervisorSummary | null;
+  citations: Citation[];
+  trace: ReasoningTrace;
+  latency_ms: number;
+}
+
+export interface EvalTestCase {
+  id: string;
+  category: string;
+  question: string;
+  cardholder_id: string;
+  expected_program: string;
+  expected_key_facts: string[];
+  expected_guardrail: 'none' | 'waiver_blocked' | 'idk_triggered';
+}
+
+export interface EvalCaseResult {
+  id: string;
+  category: string;
+  question: string;
+  cardholder_id: string;
+  expected_program: string;
+  actual_program: string;
+  expected_guardrail: string;
+  actual_guardrail: string;
+  expected_key_facts: string[];
+  missing_facts: string[];
+  actual_answer: string;
+  guardrail_passed: boolean;
+  program_passed: boolean;
+  facts_passed: boolean;
+  passed: boolean;
+  latency_ms: number;
+  error?: string | null;
+}
+
+export interface EvalRunResponse {
+  total: number;
+  passed: number;
+  failed: number;
+  accuracy_pct: number;
+  guardrail_pass_count: number;
+  guardrail_pass_rate_pct: number;
+  results: EvalCaseResult[];
+}
