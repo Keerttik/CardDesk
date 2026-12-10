@@ -183,31 +183,37 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="relative min-h-screen bg-gradient-to-br from-[#0B1020] to-[#1E1B4B] text-slate-50">
+      {/* Decorative blurred glows */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div className="absolute -top-32 -left-32 h-[480px] w-[480px] rounded-full bg-[#6366F1]/30 blur-[120px]" />
+        <div className="absolute -right-32 -bottom-32 h-[480px] w-[480px] rounded-full bg-[#14B8A6]/20 blur-[120px]" />
+      </div>
+
       {/* Header */}
-      <header className="border-b border-slate-200 bg-white">
+      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0B1020]/70 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-sm">
               <CreditCard className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+              <h1 className="text-lg font-semibold tracking-tight text-slate-50">
                 CardDesk Copilot
               </h1>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-400">
                 Internal Agent-Assist Console (Human-in-the-Loop)
               </p>
             </div>
           </div>
-          <nav className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+          <nav className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.06] p-1">
             <button
               type="button"
               onClick={() => setActiveTab('console')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                 activeTab === 'console'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white/15 text-white shadow-xs'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               <MessageSquare className="h-3.5 w-3.5" />
@@ -216,10 +222,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveTab('evals')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                 activeTab === 'evals'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white/15 text-white shadow-xs'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               <BarChart3 className="h-3.5 w-3.5" />
@@ -230,17 +236,17 @@ export default function App() {
       </header>
 
       {activeTab === 'evals' ? (
-        <main className="mx-auto max-w-6xl px-6 py-6">
+        <main className="relative z-10 mx-auto max-w-6xl px-6 py-6">
           <EvalPanel />
         </main>
       ) : (
-      <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-12">
-        {/* Left Column: Cardholder Selector & Question Box */}
+      <main className="relative z-10 mx-auto grid max-w-6xl grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-12">
+        {/* Left Column: Caller on the Line & Question Box */}
         <section className="space-y-5 lg:col-span-5">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="rounded-2xl border border-white/15 bg-white/[0.08] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
             <label
               htmlFor="cardholder-select"
-              className="block text-xs font-semibold uppercase tracking-wider text-slate-500"
+              className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
             >
               CALLER ON THE LINE
             </label>
@@ -248,45 +254,49 @@ export default function App() {
               id="cardholder-select"
               value={selectedId}
               onChange={(e) => setSelectedId(e.target.value)}
-              className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-slate-500 focus:outline-none"
+              className="mt-2 w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-sm font-medium text-white focus:border-indigo-400/60 focus:ring-2 focus:ring-indigo-400/30 focus:outline-none"
             >
               {cardholders.map((ch) => (
-                <option key={ch.cardholder_id} value={ch.cardholder_id}>
+                <option
+                  key={ch.cardholder_id}
+                  value={ch.cardholder_id}
+                  className="bg-[#11162B] text-slate-50"
+                >
                   {ch.name} ({ch.masked_card_number}) — {ch.program_name}
                 </option>
               ))}
             </select>
-            <p className="mt-1.5 text-[11px] text-slate-500">
+            <p className="mt-1.5 text-[11px] text-slate-400">
               Demo: in production the caller is identified by the phone system.
             </p>
 
             {selectedProfile && (
-              <div className="mt-4 rounded-lg bg-slate-50 p-3.5 text-xs text-slate-700">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-2.5">
+              <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.05] p-3.5 text-xs text-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-slate-900">
+                    <span className="font-semibold text-slate-50">
                       {selectedProfile.name}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
                       <CheckCircle2 className="h-3 w-3" />
                       Identity Verified
                     </span>
                   </div>
-                  <span className="rounded bg-slate-200 px-2 py-0.5 font-mono text-[11px] text-slate-800">
+                  <span className="rounded-md border border-white/10 bg-white/10 px-2 py-0.5 font-mono text-[11px] tabular-nums text-slate-200">
                     {selectedProfile.masked_card_number}
                   </span>
                 </div>
 
-                <dl className="mt-3 space-y-2 text-slate-600">
+                <dl className="mt-3 space-y-2 text-slate-300">
                   <div className="flex items-start justify-between gap-3">
                     <dt className="text-[11px] text-slate-400">Card program</dt>
-                    <dd className="text-right font-medium text-slate-900">
+                    <dd className="text-right font-medium text-slate-50">
                       {selectedProfile.program_name}
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-3">
                     <dt className="text-[11px] text-slate-400">Next payment due</dt>
-                    <dd className="text-right font-medium text-slate-900">
+                    <dd className="text-right font-medium tabular-nums text-slate-50">
                       {nextDue
                         ? `${formatDateLong(nextDue.due_date)} ($${nextDue.minimum_payment_due.toFixed(2)} min)`
                         : '—'}
@@ -294,7 +304,7 @@ export default function App() {
                   </div>
                   <div className="flex items-start justify-between gap-3">
                     <dt className="text-[11px] text-slate-400">Last payment</dt>
-                    <dd className="flex items-center justify-end gap-1.5 text-right font-medium text-slate-900">
+                    <dd className="flex items-center justify-end gap-1.5 text-right font-medium tabular-nums text-slate-50">
                       {lastPayment ? (
                         <>
                           <span>
@@ -302,7 +312,7 @@ export default function App() {
                             {formatDateLong(lastPayment.payment_date)}
                           </span>
                           {!lastPayment.on_time && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            <span className="rounded border border-amber-400/30 bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
                               Late
                             </span>
                           )}
@@ -314,7 +324,7 @@ export default function App() {
                   </div>
                   <div className="flex items-start justify-between gap-3">
                     <dt className="text-[11px] text-slate-400">Recent fees</dt>
-                    <dd className="text-right font-medium text-slate-900">
+                    <dd className="text-right font-medium tabular-nums text-slate-50">
                       {recentFee
                         ? `${recentFee.fee_type} ($${recentFee.amount.toFixed(2)}, ${formatDateLong(recentFee.date)})`
                         : 'None'}
@@ -322,7 +332,7 @@ export default function App() {
                   </div>
                   <div className="flex items-start justify-between gap-3">
                     <dt className="text-[11px] text-slate-400">Open disputes</dt>
-                    <dd className="text-right font-medium text-slate-900">
+                    <dd className="text-right font-medium tabular-nums text-slate-50">
                       {openDisputes.length > 0
                         ? `${openDisputes.length} ($${openDisputeTotal.toFixed(2)})`
                         : 'None'}
@@ -334,11 +344,11 @@ export default function App() {
           </div>
 
           {/* Question Input */}
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="rounded-2xl border border-white/15 bg-white/[0.08] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
             <form onSubmit={handleSubmit} className="space-y-3">
               <label
                 htmlFor="question-input"
-                className="block text-xs font-semibold uppercase tracking-wider text-slate-500"
+                className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
               >
                 Customer Question
               </label>
@@ -348,20 +358,20 @@ export default function App() {
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder="Type what the cardholder is asking on the call..."
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
+                className="w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-sm text-white placeholder:text-slate-400 focus:border-indigo-400/60 focus:ring-2 focus:ring-indigo-400/30 focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={loading || !question.trim()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Send className="h-4 w-4" />
                 {loading ? 'Checking policy & account...' : 'Get Suggested Answer'}
               </button>
             </form>
 
-            <div className="mt-5 border-t border-slate-100 pt-4">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <div className="mt-5 border-t border-white/10 pt-4">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
                 LIKELY REASONS FOR THIS CALL
               </p>
               <div className="flex flex-col gap-2">
@@ -370,19 +380,19 @@ export default function App() {
                     key={item.question}
                     type="button"
                     onClick={() => handleSuggestionClick(item.question)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left transition hover:border-slate-300 hover:bg-slate-100"
+                    className="rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-left transition hover:border-white/20 hover:bg-white/[0.12]"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-slate-800">
+                      <span className="text-xs font-medium text-slate-50">
                         {item.question}
                       </span>
                       {item.badge && (
-                        <span className="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                        <span className="shrink-0 rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
                           {item.badge}
                         </span>
                       )}
                     </div>
-                    <span className="mt-0.5 block text-[11px] text-slate-500">
+                    <span className="mt-0.5 block text-[11px] tabular-nums text-slate-400">
                       {item.signal}
                     </span>
                   </button>
@@ -395,48 +405,66 @@ export default function App() {
         {/* Right Column: Answer Card, Citations, Trace */}
         <section className="space-y-5 lg:col-span-7">
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <div className="rounded-2xl border border-rose-400/30 bg-rose-500/15 p-4 text-sm text-rose-200 backdrop-blur-xl">
               <strong>Error:</strong> {error}
             </div>
           )}
 
-          {!result && !error && (
-            <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
-              <HelpCircle className="h-8 w-8 text-slate-300" />
-              <p className="mt-3 text-sm font-medium text-slate-600">
+          {loading && (
+            <div className="rounded-2xl border border-white/25 bg-white/[0.14] p-6 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <div className="h-6 w-36 animate-pulse rounded-full bg-white/15" />
+                <div className="h-6 w-28 animate-pulse rounded-md bg-white/10" />
+              </div>
+              <div className="mt-4 space-y-2.5">
+                <div className="h-3 w-32 animate-pulse rounded bg-white/15" />
+                <div className="h-4 w-full animate-pulse rounded bg-white/20" />
+                <div className="h-4 w-11/12 animate-pulse rounded bg-white/20" />
+                <div className="h-4 w-3/4 animate-pulse rounded bg-white/15" />
+              </div>
+            </div>
+          )}
+
+          {!loading && !result && !error && (
+            <div className="flex h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-white/20 bg-white/[0.06] p-8 text-center backdrop-blur-xl">
+              <HelpCircle className="h-8 w-8 text-slate-400" />
+              <p className="mt-3 text-sm font-medium text-slate-300">
                 Select a cardholder and ask a question to get a grounded, cited answer.
               </p>
             </div>
           )}
 
-          {result && (
+          {!loading && result && (
             <>
-              {/* Suggested Answer Card */}
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              {/* Suggested Answer Card (Hero) */}
+              <div
+                key={`${result.latency_ms}-${result.suggested_answer.slice(0, 24)}`}
+                className="animate-answer-in rounded-2xl border border-white/25 bg-white/[0.14] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
                   <div className="flex items-center gap-2">
                     {result.status === 'answered' && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/15 px-2.5 py-1 text-xs font-semibold text-emerald-300 shadow-[0_0_16px_rgba(52,211,153,0.18)]">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Grounded Answer
                       </span>
                     )}
                     {result.status === 'needs_supervisor_approval' && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/15 px-2.5 py-1 text-xs font-semibold text-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.18)]">
                         <ShieldAlert className="h-3.5 w-3.5" />
                         Needs Supervisor Approval
                       </span>
                     )}
                     {result.status === 'insufficient_information' && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-400/30 bg-slate-400/15 px-2.5 py-1 text-xs font-semibold text-slate-200">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         Fallback Triggered
                       </span>
                     )}
                   </div>
 
-                  <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-                    <Clock className="h-3.5 w-3.5 text-slate-500" />
+                  <span className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium tabular-nums text-slate-200">
+                    <Clock className="h-3.5 w-3.5 text-slate-300" />
                     {result.trace.guardrail_triggered === 'waiver_blocked' ||
                     (result.trace.guardrail_triggered === 'idk_triggered' &&
                       result.trace.documents_retrieved.length === 0)
@@ -449,35 +477,39 @@ export default function App() {
                   <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                     Suggested Agent Script
                   </h2>
-                  <p className="mt-2 text-base leading-relaxed text-slate-900">
+                  <p className="mt-2 text-lg leading-relaxed text-white">
                     {result.suggested_answer}
                   </p>
                 </div>
 
                 {result.supervisor_summary && (
-                  <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950">
-                    <div className="font-semibold uppercase tracking-wider text-amber-800">
+                  <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-xs text-amber-100">
+                    <div className="font-semibold uppercase tracking-wider text-amber-300">
                       Supervisor Escalation Summary
                     </div>
                     <dl className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                       <div>
-                        <dt className="text-amber-700">Cardholder</dt>
-                        <dd className="font-medium">
+                        <dt className="text-amber-300/80">Cardholder</dt>
+                        <dd className="font-medium tabular-nums text-white">
                           {result.supervisor_summary.cardholder_name} (
                           {result.supervisor_summary.masked_card_number})
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-amber-700">Program</dt>
-                        <dd className="font-medium">{result.supervisor_summary.program_name}</dd>
+                        <dt className="text-amber-300/80">Program</dt>
+                        <dd className="font-medium text-white">
+                          {result.supervisor_summary.program_name}
+                        </dd>
                       </div>
                       <div className="sm:col-span-2">
-                        <dt className="text-amber-700">Fee in Question</dt>
-                        <dd className="font-medium">{result.supervisor_summary.fee_in_question}</dd>
+                        <dt className="text-amber-300/80">Fee in Question</dt>
+                        <dd className="font-medium tabular-nums text-white">
+                          {result.supervisor_summary.fee_in_question}
+                        </dd>
                       </div>
                       <div className="sm:col-span-2">
-                        <dt className="text-amber-700">Customer Request</dt>
-                        <dd className="font-medium">
+                        <dt className="text-amber-300/80">Customer Request</dt>
+                        <dd className="font-medium text-white">
                           &ldquo;{result.supervisor_summary.customer_request}&rdquo;
                         </dd>
                       </div>
@@ -487,13 +519,13 @@ export default function App() {
               </div>
 
               {/* Citations Card */}
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <div className="rounded-2xl border border-white/15 bg-white/[0.08] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
                   <FileText className="h-4 w-4" />
                   Citations ({result.citations.length})
                 </div>
                 {result.citations.length === 0 ? (
-                  <p className="mt-3 text-xs text-slate-500">
+                  <p className="mt-3 text-xs text-slate-400">
                     No policy sections or account records cited.
                   </p>
                 ) : (
@@ -501,21 +533,21 @@ export default function App() {
                     {result.citations.map((cit, idx) => (
                       <li
                         key={idx}
-                        className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs"
+                        className="rounded-xl border border-white/10 bg-white/[0.05] p-3 text-xs"
                       >
                         {cit.type === 'policy' ? (
                           <>
-                            <div className="font-semibold text-slate-900">
+                            <div className="font-semibold text-slate-50">
                               Policy: {cit.program_name} — {cit.section_title}
                             </div>
-                            <p className="mt-1 text-slate-600">{cit.snippet}</p>
+                            <p className="mt-1 text-slate-300">{cit.snippet}</p>
                           </>
                         ) : (
                           <>
-                            <div className="font-semibold text-slate-900">
+                            <div className="font-semibold text-slate-50">
                               Account ({cit.record_type} {cit.record_id})
                             </div>
-                            <p className="mt-1 text-slate-600">{cit.summary}</p>
+                            <p className="mt-1 tabular-nums text-slate-300">{cit.summary}</p>
                           </>
                         )}
                       </li>
@@ -525,21 +557,21 @@ export default function App() {
               </div>
 
               {/* Reasoning Trace Card */}
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <div className="rounded-2xl border border-white/15 bg-white/[0.08] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
                   <Wrench className="h-4 w-4" />
                   Reasoning &amp; Verification Trace
                 </div>
                 <div className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-                  <div className="rounded-lg bg-slate-50 p-3">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3">
                     <span className="block text-slate-400">Program Detected</span>
-                    <span className="font-semibold text-slate-900">
+                    <span className="font-semibold text-slate-50">
                       {result.trace.program_detected} ({result.trace.program_id})
                     </span>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3">
                     <span className="block text-slate-400">Guardrail Status</span>
-                    <span className="font-mono font-semibold text-slate-900">
+                    <span className="font-mono font-semibold text-slate-50">
                       {result.trace.guardrail_triggered}
                     </span>
                   </div>
@@ -547,11 +579,14 @@ export default function App() {
 
                 <div className="mt-4 space-y-3 text-xs">
                   <div>
-                    <h3 className="font-semibold text-slate-700">Tools Called</h3>
+                    <h3 className="font-semibold text-slate-300">Tools Called</h3>
                     <ul className="mt-1.5 space-y-1">
                       {result.trace.tools_called.map((t, i) => (
-                        <li key={i} className="rounded bg-slate-50 px-2.5 py-1.5 text-slate-700">
-                          <span className="font-mono font-semibold text-slate-900">
+                        <li
+                          key={i}
+                          className="rounded-xl border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-slate-300"
+                        >
+                          <span className="font-mono font-semibold text-slate-50">
                             {t.tool_name}
                           </span>{' '}
                           — {t.summary}
@@ -561,25 +596,25 @@ export default function App() {
                   </div>
 
                   <div>
-                    <h3 className="font-semibold text-slate-700">Policy Documents Retrieved</h3>
+                    <h3 className="font-semibold text-slate-300">Policy Documents Retrieved</h3>
                     {result.trace.documents_retrieved.length === 0 ? (
-                      <p className="mt-1 text-slate-500">None</p>
+                      <p className="mt-1 text-slate-400">None</p>
                     ) : (
                       <ul className="mt-1.5 space-y-1">
                         {result.trace.documents_retrieved.map((doc) => (
                           <li
                             key={doc.chunk_id}
-                            className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1.5 text-slate-700"
+                            className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-slate-300"
                           >
                             <span>
-                              <span className="font-semibold text-slate-900">
+                              <span className="font-semibold text-slate-50">
                                 {doc.section_title}
                               </span>{' '}
-                              <span className="font-mono text-[11px] text-slate-500">
+                              <span className="font-mono text-[11px] text-slate-400">
                                 ({doc.chunk_id})
                               </span>
                             </span>
-                            <span className="font-mono text-[11px] text-slate-500">
+                            <span className="font-mono text-[11px] tabular-nums text-slate-400">
                               score: {doc.score}
                             </span>
                           </li>
