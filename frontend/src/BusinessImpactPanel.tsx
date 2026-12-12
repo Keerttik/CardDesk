@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { Calculator, ShieldCheck, TrendingUp } from 'lucide-react'
 
 const PROBLEM_CARDS = [
-  'Agents search several program-specific policies and systems while the customer waits -> long calls.',
-  'Inconsistent or wrong fee answers -> repeat calls and complaints.',
-  'Unauthorised promises (e.g. waivers) -> compliance exposure.',
+  'Agents search several program-specific policies and systems while the customer waits, so calls run long.',
+  'Inconsistent or wrong fee answers lead to repeat calls and complaints.',
+  'Unauthorised promises, like fee waivers, create compliance exposure.',
 ]
 
 const VALUE_CARDS = [

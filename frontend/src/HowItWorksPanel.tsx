@@ -8,7 +8,7 @@ interface WorkflowStep {
 }
 
 const WORKFLOW_STEPS: WorkflowStep[] = [
-  { step: 1, text: 'Call connects -> caller identified and identity verified' },
+  { step: 1, text: 'Call connects → caller identified and identity verified' },
   { step: 2, text: 'Likely reasons suggested from account signals (rules, no LLM)' },
   { step: 3, text: "Agent enters the customer's question" },
   {
