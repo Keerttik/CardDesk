@@ -114,42 +114,42 @@ export default function HowItWorksPanel() {
   return (
     <div className="space-y-6">
       {/* Section 1: Workflow */}
-      <section className="rounded-2xl border border-white/15 bg-white/[0.08] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-          <BookOpen className="h-4 w-4" />
+      <section className="rounded-[24px] border border-[#DCDFE0] bg-white p-6 shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
+        <div className="flex items-center gap-2 text-[20px] font-bold leading-tight text-[#0D2442]">
+          <BookOpen className="h-5 w-5 text-[#1C8195]" />
           Workflow
         </div>
 
-        <div className="mt-4 flex flex-wrap items-stretch gap-2.5">
+        <div className="mt-5 flex flex-wrap items-stretch gap-2.5">
           {WORKFLOW_STEPS.map((item, idx) => {
             const toneStyles =
               item.tone === 'amber'
-                ? 'border-amber-400/35 bg-amber-400/15 text-amber-100'
+                ? 'border-[#F59E0B]/40 bg-[#FEF3C7] text-[#78350F]'
                 : item.tone === 'emerald'
-                  ? 'border-emerald-400/35 bg-emerald-400/15 text-emerald-100'
-                  : 'border-white/10 bg-white/[0.05] text-slate-100'
+                  ? 'border-[#008E4A]/30 bg-[#E6F4EC] text-[#065F46]'
+                  : 'border-[#DCDFE0] bg-[#F4F5F5] text-[#333F48]'
 
             const badgeStyles =
               item.tone === 'amber'
-                ? 'bg-amber-400/20 text-amber-300 border-amber-400/30'
+                ? 'bg-[#F59E0B]/20 text-[#9A5B00] border-[#F59E0B]/30'
                 : item.tone === 'emerald'
-                  ? 'bg-emerald-400/20 text-emerald-300 border-emerald-400/30'
-                  : 'bg-white/10 text-slate-300 border-white/15'
+                  ? 'bg-[#008E4A]/15 text-[#008E4A] border-[#008E4A]/25'
+                  : 'bg-white text-[#0D2442] border-[#DCDFE0]'
 
             return (
               <Fragment key={item.step}>
                 <div
-                  className={`flex min-w-[180px] flex-1 basis-[190px] flex-col justify-between rounded-xl border p-3.5 ${toneStyles}`}
+                  className={`flex min-w-[180px] flex-1 basis-[190px] flex-col justify-between rounded-[16px] border p-4 ${toneStyles}`}
                 >
                   <span
-                    className={`inline-flex h-5 w-5 items-center justify-center rounded-md border font-mono text-[11px] font-semibold tabular-nums ${badgeStyles}`}
+                    className={`inline-flex h-6 w-6 items-center justify-center rounded-full border font-mono text-xs font-bold tabular-nums ${badgeStyles}`}
                   >
                     {item.step}
                   </span>
-                  <p className="mt-2 text-xs leading-snug">{item.text}</p>
+                  <p className="mt-2.5 text-xs font-medium leading-relaxed">{item.text}</p>
                 </div>
                 {idx < WORKFLOW_STEPS.length - 1 && (
-                  <div className="hidden items-center text-slate-400 sm:flex">
+                  <div className="hidden items-center text-[#1C8195] sm:flex">
                     <ArrowRight className="h-4 w-4" />
                   </div>
                 )}
@@ -160,25 +160,25 @@ export default function HowItWorksPanel() {
       </section>
 
       {/* Section 2: Key Product Decisions */}
-      <section className="rounded-2xl border border-white/15 bg-white/[0.08] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+      <section className="rounded-[24px] border border-[#DCDFE0] bg-white p-6 shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
+        <h2 className="text-[20px] font-bold leading-tight text-[#0D2442]">
           Key Product Decisions
         </h2>
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
           {PRODUCT_DECISIONS.map((item) => (
             <div
               key={item.decision}
-              className="rounded-xl border border-white/10 bg-white/[0.05] p-4 text-xs"
+              className="rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] p-4 text-xs"
             >
-              <div className="font-semibold text-slate-50">{item.decision}</div>
-              <dl className="mt-2 space-y-1.5">
+              <div className="text-[15px] font-bold text-[#0D2442]">{item.decision}</div>
+              <dl className="mt-2 space-y-1.5 leading-relaxed">
                 <div>
-                  <dt className="inline font-medium text-slate-400">Why: </dt>
-                  <dd className="inline text-slate-200">{item.why}</dd>
+                  <dt className="inline font-semibold text-[#55606A]">Why: </dt>
+                  <dd className="inline text-[#333F48]">{item.why}</dd>
                 </div>
                 <div>
-                  <dt className="inline font-medium text-slate-400">Trade-off: </dt>
-                  <dd className="inline text-slate-300">{item.tradeoff}</dd>
+                  <dt className="inline font-semibold text-[#55606A]">Trade-off: </dt>
+                  <dd className="inline text-[#333F48]">{item.tradeoff}</dd>
                 </div>
               </dl>
             </div>
@@ -187,15 +187,15 @@ export default function HowItWorksPanel() {
       </section>
 
       {/* Section 3: Success Metrics */}
-      <section className="rounded-2xl border border-white/15 bg-white/[0.08] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+      <section className="rounded-[24px] border border-[#DCDFE0] bg-white p-6 shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
+        <h2 className="text-[20px] font-bold leading-tight text-[#0D2442]">
           Success Metrics
         </h2>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3.5 flex flex-wrap gap-2">
           {SUCCESS_METRICS.map((metric) => (
             <span
               key={metric}
-              className="rounded-xl border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-slate-100"
+              className="rounded-full border border-[#59BEC9] bg-[#E8F5F7] px-3.5 py-1.5 text-xs font-semibold text-[#0D2442]"
             >
               {metric}
             </span>
@@ -204,28 +204,26 @@ export default function HowItWorksPanel() {
       </section>
 
       {/* Section 4: Roadmap */}
-      <section className="rounded-2xl border border-white/15 bg-white/[0.08] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+      <section className="rounded-[24px] border border-[#DCDFE0] bg-white p-6 shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
+        <h2 className="text-[20px] font-bold leading-tight text-[#0D2442]">
           Roadmap
         </h2>
-        <ol className="mt-3 space-y-2 text-xs text-slate-200">
+        <ol className="mt-3.5 space-y-2.5 text-xs text-[#333F48]">
           {ROADMAP_ITEMS.map((item, idx) => (
             <li
               key={idx}
-              className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2.5"
+              className="flex items-start gap-3 rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] px-4 py-3"
             >
-              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-white/15 bg-white/10 font-mono text-[11px] font-semibold tabular-nums text-slate-200">
+              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1C8195] font-mono text-[11px] font-bold tabular-nums text-white">
                 {idx + 1}
               </span>
-              <span className="pt-0.5 leading-snug">{item}</span>
+              <span className="pt-0.5 text-[13px] font-medium leading-snug text-[#0D2442]">
+                {item}
+              </span>
             </li>
           ))}
         </ol>
       </section>
-
-      <footer className="pb-2 text-center text-xs text-slate-400">
-        Prototype with fictional programs and data.
-      </footer>
     </div>
   )
 }

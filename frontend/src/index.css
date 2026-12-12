@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+body {
+  font-family: 'Poppins', sans-serif;
+}
+
 @keyframes answerIn {
   from {
     opacity: 0;
