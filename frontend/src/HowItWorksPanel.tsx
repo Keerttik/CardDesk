@@ -254,14 +254,20 @@ export default function HowItWorksPanel() {
                 <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#55606A]">
                   {stage.label}
                 </div>
-                <div className="flex flex-1 flex-col gap-2.5">
+                <div
+                  className={`flex flex-1 flex-col gap-2.5 ${
+                    stage.steps.length === 1 ? 'justify-center' : ''
+                  }`}
+                >
                   {stage.steps.map((item) => {
                     const styles = TYPE_STYLES[item.type]
                     const Icon = item.icon
                     return (
                       <div
                         key={item.step}
-                        className={`flex flex-1 flex-col justify-start rounded-[16px] border border-[#DCDFE0] border-l-4 bg-[#F4F5F5] p-3.5 ${styles.border}`}
+                        className={`flex flex-col justify-start rounded-[16px] border border-[#DCDFE0] border-l-4 bg-[#F4F5F5] p-3.5 ${
+                          stage.steps.length > 1 ? 'flex-1' : ''
+                        } ${styles.border}`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5">
@@ -301,7 +307,7 @@ export default function HowItWorksPanel() {
         <div className="mt-4 flex items-center gap-3 rounded-[16px] border border-[#59BEC9] bg-[#E8F5F7] px-4 py-3 text-xs text-[#0D2442]">
           <RefreshCw className="h-4 w-4 shrink-0 text-[#1C8195]" />
           <p className="leading-snug">
-            <strong className="font-bold">Continuous improvement</strong> — Agent feedback, weekly QA sampling and the eval suite catch drift and feed fixes back into the knowledge base and guardrails.
+            <strong className="font-bold">Continuous improvement:</strong> Agent feedback, weekly QA sampling and the eval suite catch drift and feed fixes back into the knowledge base and guardrails.
           </p>
         </div>
       </section>
