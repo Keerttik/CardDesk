@@ -1,37 +1,145 @@
 import { Fragment } from 'react'
-import { ArrowRight, BookOpen } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Database,
+  Lightbulb,
+  MessageSquare,
+  Phone,
+  RefreshCw,
+  Shield,
+  Sparkles,
+  UserCheck,
+} from 'lucide-react'
+
+type StepType = 'Rules' | 'Data' | 'AI' | 'Human'
 
 interface WorkflowStep {
   step: number;
-  text: string;
-  tone?: 'default' | 'amber' | 'emerald';
+  title: string;
+  description: string;
+  type: StepType;
+  icon: LucideIcon;
 }
 
-const WORKFLOW_STEPS: WorkflowStep[] = [
-  { step: 1, text: 'Call connects → caller identified and identity verified' },
-  { step: 2, text: 'Likely reasons suggested from account signals (rules, no LLM)' },
-  { step: 3, text: "Agent enters the customer's question" },
+interface WorkflowStage {
+  label: string;
+  steps: WorkflowStep[];
+}
+
+const TYPE_STYLES: Record<
+  StepType,
+  { border: string; pill: string; iconColor: string }
+> = {
+  Rules: {
+    border: 'border-l-[#F59E0B]',
+    pill: 'bg-[#FEF3C7] text-[#9A5B00] border-[#F59E0B]/30',
+    iconColor: 'text-[#B45309]',
+  },
+  Data: {
+    border: 'border-l-[#0D2442]',
+    pill: 'bg-[#E6ECF3] text-[#0D2442] border-[#0D2442]/20',
+    iconColor: 'text-[#0D2442]',
+  },
+  AI: {
+    border: 'border-l-[#1C8195]',
+    pill: 'bg-[#E8F5F7] text-[#1C8195] border-[#59BEC9]',
+    iconColor: 'text-[#1C8195]',
+  },
+  Human: {
+    border: 'border-l-[#008E4A]',
+    pill: 'bg-[#E6F4EC] text-[#008E4A] border-[#008E4A]/25',
+    iconColor: 'text-[#008E4A]',
+  },
+}
+
+const WORKFLOW_STAGES: WorkflowStage[] = [
   {
-    step: 4,
-    text: 'Pre-check guardrails: prompt injection blocked, sensitive data masked, and waiver/refund/credit requests blocked, all by rules before any LLM call.',
-    tone: 'amber',
+    label: 'CALL & CONTEXT',
+    steps: [
+      {
+        step: 1,
+        title: 'Caller verified',
+        description: 'Phone system identifies and verifies the caller.',
+        type: 'Data',
+        icon: Phone,
+      },
+      {
+        step: 2,
+        title: 'Likely reasons',
+        description: "Account signals suggest why they're calling.",
+        type: 'Rules',
+        icon: Lightbulb,
+      },
+    ],
   },
   {
-    step: 5,
-    text: "Retrieval filtered to the caller's card program + account tools (system of record)",
+    label: 'BEFORE THE AI',
+    steps: [
+      {
+        step: 3,
+        title: 'Agent asks',
+        description: "Agent enters the customer's question.",
+        type: 'Human',
+        icon: MessageSquare,
+      },
+      {
+        step: 4,
+        title: 'Safety pre-checks',
+        description:
+          'Injection blocked, card data masked, waiver and refund requests routed to a supervisor.',
+        type: 'Rules',
+        icon: Shield,
+      },
+    ],
   },
-  { step: 6, text: 'LLM drafts a short agent script (temperature 0)' },
   {
-    step: 7,
-    text: 'Post-checks: every number and date must exist in source data; malformed output rejected; otherwise "I don\'t know"',
-    tone: 'amber',
+    label: 'GROUNDED AI',
+    steps: [
+      {
+        step: 5,
+        title: 'Program-only retrieval',
+        description:
+          "Policies for the caller's card program, plus account data from the system of record.",
+        type: 'Data',
+        icon: Database,
+      },
+      {
+        step: 6,
+        title: 'Draft answer',
+        description: 'LLM writes a short agent script (temperature 0).',
+        type: 'AI',
+        icon: Sparkles,
+      },
+    ],
   },
   {
-    step: 8,
-    text: 'Human agent reviews and decides what to say',
-    tone: 'emerald',
+    label: 'AFTER THE AI',
+    steps: [
+      {
+        step: 7,
+        title: 'Output checks',
+        description:
+          'Every number and date must match source data; otherwise "I don\'t know".',
+        type: 'Rules',
+        icon: CheckCircle2,
+      },
+    ],
   },
-  { step: 9, text: 'Weekly QA sampling and the eval suite catch drift' },
+  {
+    label: 'HUMAN DECIDES',
+    steps: [
+      {
+        step: 8,
+        title: 'Agent reviews',
+        description: 'Checks citations, then decides what to say.',
+        type: 'Human',
+        icon: UserCheck,
+      },
+    ],
+  },
 ]
 
 interface ProductDecision {
@@ -115,47 +223,86 @@ export default function HowItWorksPanel() {
     <div className="space-y-6">
       {/* Section 1: Workflow */}
       <section className="rounded-[24px] border border-[#DCDFE0] bg-white p-6 shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
-        <div className="flex items-center gap-2 text-[20px] font-bold leading-tight text-[#0D2442]">
-          <BookOpen className="h-5 w-5 text-[#1C8195]" />
-          Workflow
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-[20px] font-bold leading-tight text-[#0D2442]">
+              <BookOpen className="h-5 w-5 text-[#1C8195]" />
+              Workflow
+            </div>
+            <p className="mt-1 text-[13px] font-medium text-[#55606A]">
+              AI only drafts. Rules guard both sides of it, and a human always decides.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(['Rules', 'Data', 'AI', 'Human'] as StepType[]).map((type) => (
+              <span
+                key={type}
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${TYPE_STYLES[type].pill}`}
+              >
+                {type}
+              </span>
+            ))}
+          </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-stretch gap-2.5">
-          {WORKFLOW_STEPS.map((item, idx) => {
-            const toneStyles =
-              item.tone === 'amber'
-                ? 'border-[#F59E0B]/40 bg-[#FEF3C7] text-[#78350F]'
-                : item.tone === 'emerald'
-                  ? 'border-[#008E4A]/30 bg-[#E6F4EC] text-[#065F46]'
-                  : 'border-[#DCDFE0] bg-[#F4F5F5] text-[#333F48]'
-
-            const badgeStyles =
-              item.tone === 'amber'
-                ? 'bg-[#F59E0B]/20 text-[#9A5B00] border-[#F59E0B]/30'
-                : item.tone === 'emerald'
-                  ? 'bg-[#008E4A]/15 text-[#008E4A] border-[#008E4A]/25'
-                  : 'bg-white text-[#0D2442] border-[#DCDFE0]'
-
-            return (
-              <Fragment key={item.step}>
-                <div
-                  className={`flex min-w-[180px] flex-1 basis-[190px] flex-col justify-between rounded-[16px] border p-4 ${toneStyles}`}
-                >
-                  <span
-                    className={`inline-flex h-6 w-6 items-center justify-center rounded-full border font-mono text-xs font-bold tabular-nums ${badgeStyles}`}
-                  >
-                    {item.step}
-                  </span>
-                  <p className="mt-2.5 text-xs font-medium leading-relaxed">{item.text}</p>
+        {/* 5-Stage Pipeline */}
+        <div className="mt-5 flex flex-col items-stretch gap-3 lg:flex-row lg:gap-2">
+          {WORKFLOW_STAGES.map((stage, stageIdx) => (
+            <Fragment key={stage.label}>
+              <div className="flex flex-1 flex-col">
+                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#55606A]">
+                  {stage.label}
                 </div>
-                {idx < WORKFLOW_STEPS.length - 1 && (
-                  <div className="hidden items-center text-[#1C8195] sm:flex">
-                    <ArrowRight className="h-4 w-4" />
-                  </div>
-                )}
-              </Fragment>
-            )
-          })}
+                <div className="flex flex-1 flex-col gap-2.5">
+                  {stage.steps.map((item) => {
+                    const styles = TYPE_STYLES[item.type]
+                    const Icon = item.icon
+                    return (
+                      <div
+                        key={item.step}
+                        className={`flex flex-1 flex-col justify-start rounded-[16px] border border-[#DCDFE0] border-l-4 bg-[#F4F5F5] p-3.5 ${styles.border}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[#DCDFE0] bg-white font-mono text-[11px] font-bold tabular-nums text-[#0D2442]">
+                              {item.step}
+                            </span>
+                            <Icon className={`h-4 w-4 ${styles.iconColor}`} />
+                          </div>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${styles.pill}`}
+                          >
+                            {item.type}
+                          </span>
+                        </div>
+                        <h3 className="mt-2 text-sm font-bold leading-snug text-[#0D2442]">
+                          {item.title}
+                        </h3>
+                        <p className="mt-1 text-[12px] leading-snug text-[#55606A]">
+                          {item.description}
+                        </p>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {stageIdx < WORKFLOW_STAGES.length - 1 && (
+                <div className="hidden items-center justify-center pt-5 text-[#1C8195] lg:flex">
+                  <ArrowRight className="h-4 w-4 shrink-0" />
+                </div>
+              )}
+            </Fragment>
+          ))}
+        </div>
+
+        {/* Continuous Improvement Bar */}
+        <div className="mt-4 flex items-center gap-3 rounded-[16px] border border-[#59BEC9] bg-[#E8F5F7] px-4 py-3 text-xs text-[#0D2442]">
+          <RefreshCw className="h-4 w-4 shrink-0 text-[#1C8195]" />
+          <p className="leading-snug">
+            <strong className="font-bold">Continuous improvement</strong> — Agent feedback, weekly QA sampling and the eval suite catch drift and feed fixes back into the knowledge base and guardrails.
+          </p>
         </div>
       </section>
 
