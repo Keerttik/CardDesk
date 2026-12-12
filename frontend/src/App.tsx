@@ -838,11 +838,6 @@ export default function App() {
           </main>
         )}
       </div>
-
-      {/* Always-visible Footer */}
-      <footer className="border-t border-[#DCDFE0] bg-[#F4F5F5] px-6 py-4 text-center text-xs text-[#55606A]">
-        Concept prototype built for an interview. Not an official product of any company. All brands, customers and data are fictional.
-      </footer>
     </div>
   )
 }
