@@ -14,9 +14,11 @@ import {
   Send,
   ShieldAlert,
   ShieldBan,
+  TrendingUp,
   Wrench,
   X,
 } from 'lucide-react'
+import BusinessImpactPanel from './BusinessImpactPanel'
 import EvalPanel from './EvalPanel'
 import HowItWorksPanel from './HowItWorksPanel'
 import type { AskResponse, CardholderDetails, CardholderProfile } from './types'
@@ -128,7 +130,7 @@ function buildLikelyQuestions(
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'console' | 'evals' | 'how-it-works'>('console')
+  const [activeTab, setActiveTab] = useState<'console' | 'evals' | 'how-it-works' | 'business-impact'>('console')
   const [cardholders, setCardholders] = useState<CardholderProfile[]>([])
   const [selectedId, setSelectedId] = useState<string>('ch_001')
   const [callerDetails, setCallerDetails] = useState<CardholderDetails | null>(null)
@@ -301,6 +303,18 @@ export default function App() {
               <BookOpen className="h-4 w-4" />
               How It Works
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('business-impact')}
+              className={`inline-flex items-center gap-1.5 border-b-2 pb-1.5 text-sm font-semibold text-white transition ${
+                activeTab === 'business-impact'
+                  ? 'border-[#59BEC9]'
+                  : 'border-transparent text-white/75 hover:text-white'
+              }`}
+            >
+              <TrendingUp className="h-4 w-4" />
+              Business Impact
+            </button>
           </nav>
         </div>
       </header>
@@ -319,6 +333,10 @@ export default function App() {
         ) : activeTab === 'how-it-works' ? (
           <main className="mx-auto max-w-6xl px-6 py-8">
             <HowItWorksPanel />
+          </main>
+        ) : activeTab === 'business-impact' ? (
+          <main className="mx-auto max-w-6xl px-6 py-8">
+            <BusinessImpactPanel />
           </main>
         ) : (
           <main className="mx-auto grid max-w-6xl grid-cols-1 gap-7 px-6 py-8 lg:grid-cols-12">
