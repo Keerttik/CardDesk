@@ -82,6 +82,7 @@ export interface ReasoningTrace {
   documents_retrieved: RetrievedDocTrace[];
   guardrail_triggered: string;
   pii_redacted: boolean;
+  cvv_detected?: boolean;
 }
 
 export interface SupervisorSummary {
@@ -119,7 +120,6 @@ export interface AuditLogEntry {
 }
 
 export interface LastModelInput {
-  original_text: string;
   masked_text: string;
   sent_to_llm: boolean;
   pii_redacted: boolean;

@@ -35,7 +35,16 @@ const PCI_CONTROLS = [
   },
 ]
 
-export default function SecurityCompliancePanel() {
+const EXAMPLE_ORIGINAL =
+  'My card is 4111 1111 1111 1111, CVV 123. Why was I charged a late fee?'
+const EXAMPLE_MASKED =
+  'My card is [CARD ****1111], CVV [CVV REDACTED]. Why was I charged a late fee?'
+
+export default function SecurityCompliancePanel({
+  lastAskedQuestion,
+}: {
+  lastAskedQuestion: string | null;
+}) {
   const [auditEntries, setAuditEntries] = useState<AuditLogEntry[]>([])
   const [lastInput, setLastInput] = useState<LastModelInput | null>(null)
   const [loading, setLoading] = useState(false)
@@ -125,7 +134,7 @@ export default function SecurityCompliancePanel() {
             <Eye className="h-4 w-4 text-[#1C8195]" />
             What the model sees
           </div>
-          {lastInput && (
+          {lastAskedQuestion && lastInput ? (
             <div className="flex items-center gap-2">
               {lastInput.pii_redacted && (
                 <span className="rounded-full border border-[#F59E0B]/30 bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-bold text-[#9A5B00]">
@@ -136,33 +145,31 @@ export default function SecurityCompliancePanel() {
                 {lastInput.sent_to_llm ? 'Sent to LLM' : 'Blocked pre-LLM'}
               </span>
             </div>
+          ) : (
+            <span className="rounded-full border border-[#DCDFE0] bg-[#F4F5F5] px-2.5 py-0.5 text-[11px] font-semibold text-[#55606A]">
+              Example (test card number)
+            </span>
           )}
         </div>
 
-        {!lastInput ? (
-          <p className="mt-3 text-xs font-medium text-[#55606A]">
-            Ask a question in the Agent Console to inspect the original input next to the masked text sent to the model.
-          </p>
-        ) : (
-          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] p-4">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#55606A]">
-                Original question (agent input)
-              </span>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#0D2442]">
-                {lastInput.original_text}
-              </p>
-            </div>
-            <div className="rounded-[16px] border border-[#59BEC9] bg-[#E8F5F7] p-4">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#1C8195]">
-                Masked text (after redaction)
-              </span>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#0D2442]">
-                {lastInput.masked_text}
-              </p>
-            </div>
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] p-4">
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#55606A]">
+              Original question (browser only)
+            </span>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#0D2442]">
+              {lastAskedQuestion && lastInput ? lastAskedQuestion : EXAMPLE_ORIGINAL}
+            </p>
           </div>
-        )}
+          <div className="rounded-[16px] border border-[#59BEC9] bg-[#E8F5F7] p-4">
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#1C8195]">
+              Masked text (after redaction)
+            </span>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#0D2442]">
+              {lastAskedQuestion && lastInput ? lastInput.masked_text : EXAMPLE_MASKED}
+            </p>
+          </div>
+        </div>
       </section>
 
       {/* 3. Audit Log Viewer */}

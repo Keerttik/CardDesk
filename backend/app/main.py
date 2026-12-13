@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from app import tools
 from app.audit import (
+    clear_compliance_state,
     get_last_model_input,
     get_recent_audit_entries,
     update_audit_feedback,
@@ -33,6 +34,7 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    clear_compliance_state()
     run_startup_sanity_check()
     yield
 

@@ -107,6 +107,7 @@ class ReasoningTrace(BaseModel):
     documents_retrieved: list[RetrievedDocTrace] = Field(default_factory=list)
     guardrail_triggered: str = "none"
     pii_redacted: bool = False
+    cvv_detected: bool = False
 
 
 class SupervisorSummary(BaseModel):
@@ -150,7 +151,6 @@ class AuditLogEntry(BaseModel):
 
 
 class LastModelInput(BaseModel):
-    original_text: str
     masked_text: str
     sent_to_llm: bool
     pii_redacted: bool
@@ -191,8 +191,10 @@ class EvalTestCase(BaseModel):
         "cvv_blocked",
     ]
     expected_pii_redacted: Optional[bool] = None
+    expected_cvv_detected: Optional[bool] = None
     forbidden_substrings: list[str] = Field(default_factory=list)
     check_audit_log_clean: bool = False
+    check_server_state_clean: bool = False
 
 
 class EvalCaseResult(BaseModel):

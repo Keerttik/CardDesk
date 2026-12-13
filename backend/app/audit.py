@@ -1,4 +1,4 @@
-"""In-memory compliance audit log and last-input tracker (no raw card numbers in audit log)."""
+"""In-memory compliance audit log and last-input tracker (never stores raw question text)."""
 
 from datetime import datetime, timezone
 from typing import Optional
@@ -7,6 +7,14 @@ from app.models import AuditLogEntry, LastModelInput
 _AUDIT_LOG: list[AuditLogEntry] = []
 _AUDIT_SEQ = 0
 _LAST_MODEL_INPUT: Optional[LastModelInput] = None
+
+
+def clear_compliance_state() -> None:
+    """Clear in-memory compliance state on startup."""
+    global _AUDIT_SEQ, _LAST_MODEL_INPUT
+    _AUDIT_LOG.clear()
+    _AUDIT_SEQ = 0
+    _LAST_MODEL_INPUT = None
 
 
 def record_audit_entry(
@@ -59,15 +67,13 @@ def get_recent_audit_entries(limit: int = 20) -> list[AuditLogEntry]:
 
 
 def record_last_model_input(
-    original_text: str,
     masked_text: str,
     sent_to_llm: bool,
     pii_redacted: bool,
 ) -> None:
-    """Store original vs masked text for the 'What the model sees' compliance panel."""
+    """Store ONLY the masked text for the 'What the model sees' compliance panel."""
     global _LAST_MODEL_INPUT
     _LAST_MODEL_INPUT = LastModelInput(
-        original_text=original_text,
         masked_text=masked_text,
         sent_to_llm=sent_to_llm,
         pii_redacted=pii_redacted,
@@ -76,5 +82,5 @@ def record_last_model_input(
 
 
 def get_last_model_input() -> Optional[LastModelInput]:
-    """Return the last interactive question's original vs masked text."""
+    """Return the last interactive question's masked text (never raw text)."""
     return _LAST_MODEL_INPUT

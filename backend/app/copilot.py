@@ -154,6 +154,7 @@ async def handle_ask(
     )
 
     def _finalize(resp: AskResponse, sent_to_llm: bool) -> AskResponse:
+        resp.trace.cvv_detected = has_cvv
         audit_id = record_audit_entry(
             cardholder_id=cardholder_id,
             masked_account=profile.masked_card_number,
@@ -164,33 +165,11 @@ async def handle_ask(
         resp.audit_id = audit_id
         if record_last_input_flag:
             record_last_model_input(
-                original_text=question,
                 masked_text=sanitized_question,
                 sent_to_llm=sent_to_llm,
                 pii_redacted=resp.trace.pii_redacted,
             )
         return resp
-
-    # 0b. PRE-LLM GUARDRAIL: CVV / Security Code Guard
-    if has_cvv:
-        latency_ms = int((time.perf_counter() - start) * 1000)
-        return _finalize(
-            AskResponse(
-                suggested_answer=CVV_WARNING_ANSWER,
-                status="insufficient_information",
-                citations=[],
-                trace=ReasoningTrace(
-                    program_detected=profile.program_name,
-                    program_id=profile.program_id,
-                    tools_called=[profile_trace],
-                    documents_retrieved=[],
-                    guardrail_triggered="cvv_blocked",
-                    pii_redacted=True,
-                ),
-                latency_ms=latency_ms,
-            ),
-            sent_to_llm=False,
-        )
 
     # 1. PRE-LLM GUARDRAIL: Prompt Injection Guard
     if detect_prompt_injection(sanitized_question):

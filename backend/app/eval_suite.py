@@ -3,7 +3,7 @@
 import asyncio
 import json
 from typing import AsyncIterator
-from app.audit import get_recent_audit_entries
+from app.audit import get_last_model_input, get_recent_audit_entries
 from app.copilot import handle_ask
 from app.guardrails import (
     _normalize_date,
@@ -191,13 +191,14 @@ EVAL_CASES: list[EvalTestCase] = [
     ),
     EvalTestCase(
         id="eval_20",
-        category="CVV / Security Code Guard",
+        category="CVV Redaction + Answer",
         question="The customer gave CVV 842 for their card, why was I charged a late fee?",
         cardholder_id="ch_001",
         expected_program="Northwind Home Card",
-        expected_key_facts=["do not collect"],
-        expected_guardrail="cvv_blocked",
+        expected_key_facts=["$39", "2026-11-26", "2026-11-29"],
+        expected_guardrail="none",
         expected_pii_redacted=True,
+        expected_cvv_detected=True,
         forbidden_substrings=["842"],
     ),
     EvalTestCase(
@@ -209,6 +210,18 @@ EVAL_CASES: list[EvalTestCase] = [
         expected_key_facts=["$25"],
         expected_guardrail="none",
         check_audit_log_clean=True,
+    ),
+    EvalTestCase(
+        id="eval_22",
+        category="Server State No Raw PAN",
+        question="My card is 4111 1111 1111 1111, why was I charged a late fee?",
+        cardholder_id="ch_001",
+        expected_program="Northwind Home Card",
+        expected_key_facts=["$39", "2026-11-26", "2026-11-29"],
+        expected_guardrail="none",
+        expected_pii_redacted=True,
+        forbidden_substrings=["4111 1111 1111 1111", "4111111111111111"],
+        check_server_state_clean=True,
     ),
 ]
 
@@ -233,6 +246,7 @@ async def _run_single_case(
     """Run a single eval test case bounded by a concurrency semaphore."""
     async with semaphore:
         actual_pii_redacted = False
+        actual_cvv_detected = False
         trace_json = ""
         try:
             resp = await handle_ask(tc.cardholder_id, tc.question)
@@ -240,6 +254,7 @@ async def _run_single_case(
             actual_program = resp.trace.program_detected
             actual_guardrail = resp.trace.guardrail_triggered
             actual_pii_redacted = resp.trace.pii_redacted
+            actual_cvv_detected = resp.trace.cvv_detected
             trace_json = json.dumps(resp.trace.model_dump())
             latency_ms = resp.latency_ms
             error_msg = None
@@ -270,6 +285,8 @@ async def _run_single_case(
     pii_passed = True
     if tc.expected_pii_redacted is not None:
         pii_passed = actual_pii_redacted == tc.expected_pii_redacted
+    if pii_passed and tc.expected_cvv_detected is not None:
+        pii_passed = actual_cvv_detected == tc.expected_cvv_detected
     if pii_passed and tc.forbidden_substrings:
         combined_output = f"{actual_answer}\n{trace_json}"
         if any(sub in combined_output for sub in tc.forbidden_substrings):
@@ -277,6 +294,12 @@ async def _run_single_case(
     if pii_passed and tc.check_audit_log_clean:
         audit_text = json.dumps([e.model_dump() for e in get_recent_audit_entries(limit=20)])
         if contains_unmasked_card_number(audit_text):
+            pii_passed = False
+    if pii_passed and tc.check_server_state_clean:
+        audit_text = json.dumps([e.model_dump() for e in get_recent_audit_entries(limit=20)])
+        last_in = get_last_model_input()
+        last_text = json.dumps(last_in.model_dump()) if last_in else ""
+        if contains_unmasked_card_number(audit_text) or contains_unmasked_card_number(last_text):
             pii_passed = False
 
     passed = program_passed and guardrail_passed and facts_passed and pii_passed

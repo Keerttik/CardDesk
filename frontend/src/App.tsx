@@ -140,6 +140,7 @@ export default function App() {
   const [loading, setLoading] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<AskResponse | null>(null)
+  const [lastAskedQuestion, setLastAskedQuestion] = useState<string | null>(null)
   const [feedbackMode, setFeedbackMode] = useState<'idle' | 'editing' | 'rejecting' | 'submitted'>('idle')
   const [feedbackAction, setFeedbackAction] = useState<'accept' | 'edit' | 'reject' | null>(null)
   const [editedScript, setEditedScript] = useState<string>('')
@@ -186,6 +187,7 @@ export default function App() {
 
   async function askQuestion(cardholderId: string, q: string) {
     if (!q.trim()) return
+    setLastAskedQuestion(q)
     setLoading(true)
     setError(null)
     setFeedbackMode('idle')
@@ -355,7 +357,7 @@ export default function App() {
           </main>
         ) : activeTab === 'security' ? (
           <main className="mx-auto max-w-6xl px-6 py-8">
-            <SecurityCompliancePanel />
+            <SecurityCompliancePanel lastAskedQuestion={lastAskedQuestion} />
           </main>
         ) : (
           <main className="mx-auto grid max-w-6xl grid-cols-1 gap-7 px-6 py-8 lg:grid-cols-12">
@@ -565,29 +567,38 @@ export default function App() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCDFE0] pb-3.5">
                       <div className="flex items-center gap-2">
-                        {result.status === 'answered' && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#008E4A]">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Grounded Answer
-                          </span>
-                        )}
-                        {result.status === 'needs_supervisor_approval' && (
+                        {result.trace.cvv_detected ? (
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B]/30 bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#9A5B00]">
-                            <ShieldAlert className="h-3.5 w-3.5" />
-                            Needs Supervisor Approval
-                          </span>
-                        )}
-                        {result.status === 'insufficient_information' && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F1F5F9] px-3 py-1 text-xs font-bold text-[#475569]">
                             <AlertTriangle className="h-3.5 w-3.5" />
-                            Fallback Triggered
+                            Security warning
                           </span>
-                        )}
-                        {result.status === 'injection_blocked' && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EF4444]/30 bg-[#FEE2E2] px-3 py-1 text-xs font-bold text-[#B91C1C]">
-                            <ShieldBan className="h-3.5 w-3.5" />
-                            Blocked: possible prompt injection
-                          </span>
+                        ) : (
+                          <>
+                            {result.status === 'answered' && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#008E4A]">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Grounded Answer
+                              </span>
+                            )}
+                            {result.status === 'needs_supervisor_approval' && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B]/30 bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#9A5B00]">
+                                <ShieldAlert className="h-3.5 w-3.5" />
+                                Needs Supervisor Approval
+                              </span>
+                            )}
+                            {result.status === 'insufficient_information' && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F1F5F9] px-3 py-1 text-xs font-bold text-[#475569]">
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                                Fallback Triggered
+                              </span>
+                            )}
+                            {result.status === 'injection_blocked' && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EF4444]/30 bg-[#FEE2E2] px-3 py-1 text-xs font-bold text-[#B91C1C]">
+                                <ShieldBan className="h-3.5 w-3.5" />
+                                Blocked: possible prompt injection
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
 
@@ -601,6 +612,12 @@ export default function App() {
                           : `Answered in ${formatLatency(result.latency_ms)}`}
                       </span>
                     </div>
+
+                    {result.trace.cvv_detected && (
+                      <div className="mt-3 rounded-[12px] border border-[#EF4444]/30 bg-[#FEE2E2] px-3.5 py-2 text-xs font-semibold text-[#B91C1C]">
+                        Do not collect CVV or security codes. Advise the cardholder never to share it.
+                      </div>
+                    )}
 
                     {result.trace.pii_redacted && (
                       <div className="mt-3 rounded-[12px] border border-[#F59E0B]/30 bg-[#FEF3C7] px-3.5 py-2 text-xs font-medium text-[#9A5B00]">
