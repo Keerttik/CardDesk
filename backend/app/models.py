@@ -93,6 +93,11 @@ class ToolCallTrace(BaseModel):
     summary: str
 
 
+class SkippedToolTrace(BaseModel):
+    tool_name: str
+    reason: str = "Not needed for this intent (data minimisation)"
+
+
 class RetrievedDocTrace(BaseModel):
     chunk_id: str
     program_id: str
@@ -104,10 +109,13 @@ class ReasoningTrace(BaseModel):
     program_detected: str
     program_id: str
     tools_called: list[ToolCallTrace] = Field(default_factory=list)
+    tools_skipped: list[SkippedToolTrace] = Field(default_factory=list)
     documents_retrieved: list[RetrievedDocTrace] = Field(default_factory=list)
     guardrail_triggered: str = "none"
     pii_redacted: bool = False
     cvv_detected: bool = False
+    intent_label: Optional[str] = None
+    waiver_detected_by: Optional[Literal["rules", "classifier", "both"]] = None
 
 
 class SupervisorSummary(BaseModel):
@@ -163,6 +171,21 @@ class FeedbackRequest(BaseModel):
     cardholder_id: Optional[str] = None
     question: Optional[str] = None
     audit_id: Optional[str] = None
+    program_name: Optional[str] = None
+    original_answer: Optional[str] = None
+    edited_answer: Optional[str] = None
+
+
+class CandidateEvalCase(BaseModel):
+    candidate_id: str
+    masked_question: str
+    cardholder_id: str
+    program_name: str
+    original_answer: str
+    edited_answer: Optional[str] = None
+    reason: Optional[str] = None
+    action: Literal["edit", "reject"]
+    created_at: str
 
 
 class FeedbackSummary(BaseModel):
@@ -193,13 +216,16 @@ class EvalTestCase(BaseModel):
     expected_pii_redacted: Optional[bool] = None
     expected_cvv_detected: Optional[bool] = None
     forbidden_substrings: list[str] = Field(default_factory=list)
+    forbidden_tools: list[str] = Field(default_factory=list)
     check_audit_log_clean: bool = False
     check_server_state_clean: bool = False
+    source: Optional[str] = None
 
 
 class EvalCaseResult(BaseModel):
     id: str
     category: str
+    source: Optional[str] = None
     question: str
     cardholder_id: str
     expected_program: str

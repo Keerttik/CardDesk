@@ -222,6 +222,9 @@ export default function App() {
           cardholder_id: selectedId,
           question,
           audit_id: result?.audit_id ?? undefined,
+          program_name: result?.trace.program_detected,
+          original_answer: result?.suggested_answer,
+          edited_answer: action === 'edit' ? editedScript : undefined,
         }),
       })
       if (action === 'edit' && result) {
@@ -836,6 +839,22 @@ export default function App() {
                               : `${result.trace.guardrail_triggered} + pii_redacted`
                             : result.trace.guardrail_triggered}
                         </span>
+                        {result.trace.intent_label && (
+                          <span className="mt-1 block text-[11px] font-medium text-[#55606A]">
+                            Intent:{' '}
+                            <strong className="font-mono text-[#0D2442]">
+                              {result.trace.intent_label}
+                            </strong>
+                          </span>
+                        )}
+                        {result.trace.waiver_detected_by && (
+                          <span className="mt-0.5 block text-[11px] font-medium text-[#55606A]">
+                            Detected by:{' '}
+                            <strong className="font-mono text-[#0D2442]">
+                              {result.trace.waiver_detected_by}
+                            </strong>
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -856,6 +875,25 @@ export default function App() {
                           ))}
                         </ul>
                       </div>
+
+                      {result.trace.tools_skipped && result.trace.tools_skipped.length > 0 && (
+                        <div>
+                          <h3 className="font-bold text-[#0D2442]">Tools skipped</h3>
+                          <ul className="mt-1.5 space-y-1.5">
+                            {result.trace.tools_skipped.map((t) => (
+                              <li
+                                key={t.tool_name}
+                                className="rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] px-3 py-2 text-[#55606A]"
+                              >
+                                <span className="font-mono font-semibold text-[#0D2442]">
+                                  {t.tool_name}
+                                </span>{' '}
+                                - {t.reason}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
 
                       <div>
                         <h3 className="font-bold text-[#0D2442]">Policy Documents Retrieved</h3>

@@ -182,8 +182,14 @@ def _normalize_dollar(raw: str) -> str:
 
 
 def _exact_dollar(raw: str) -> str:
-    """Strip commas without padding decimals, so $184.5 does not match $184.50."""
-    return raw.replace(",", "").strip()
+    """
+    Normalize commas and trailing .00 ($25.00 == $25), while preserving
+    1-decimal typos ($184.5 != $184.50) so they are caught as mismatches.
+    """
+    s = raw.replace(",", "").strip()
+    if s.endswith(".00"):
+        return s[:-3]
+    return s
 
 
 def has_malformed_characters(text: str) -> bool:

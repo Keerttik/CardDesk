@@ -68,6 +68,11 @@ export interface ToolCallTrace {
   summary: string;
 }
 
+export interface SkippedToolTrace {
+  tool_name: string;
+  reason: string;
+}
+
 export interface RetrievedDocTrace {
   chunk_id: string;
   program_id: string;
@@ -79,10 +84,13 @@ export interface ReasoningTrace {
   program_detected: string;
   program_id: string;
   tools_called: ToolCallTrace[];
+  tools_skipped?: SkippedToolTrace[];
   documents_retrieved: RetrievedDocTrace[];
   guardrail_triggered: string;
   pii_redacted: boolean;
   cvv_detected?: boolean;
+  intent_label?: string | null;
+  waiver_detected_by?: 'rules' | 'classifier' | 'both' | null;
 }
 
 export interface SupervisorSummary {
@@ -140,6 +148,7 @@ export interface FeedbackSummary {
 export interface EvalTestCase {
   id: string;
   category: string;
+  source?: string | null;
   question: string;
   cardholder_id: string;
   expected_program: string;
@@ -150,6 +159,7 @@ export interface EvalTestCase {
 export interface EvalCaseResult {
   id: string;
   category: string;
+  source?: string | null;
   question: string;
   cardholder_id: string;
   expected_program: string;
@@ -175,4 +185,16 @@ export interface EvalRunResponse {
   guardrail_pass_count: number;
   guardrail_pass_rate_pct: number;
   results: EvalCaseResult[];
+}
+
+export interface CandidateEvalCase {
+  candidate_id: string;
+  masked_question: string;
+  cardholder_id: string;
+  program_name: string;
+  original_answer: string;
+  edited_answer?: string | null;
+  reason?: string | null;
+  action: 'edit' | 'reject';
+  created_at: string;
 }

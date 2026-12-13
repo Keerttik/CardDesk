@@ -24,33 +24,59 @@ from app.guardrails import (
     redact_sensitive_data,
     verify_numeric_grounding,
 )
-from app.llm import generate_suggested_answer
+from app.llm import classify_intent, generate_suggested_answer
 from app.models import (
     AccountCitation,
     AskResponse,
     PolicyCitation,
     ReasoningTrace,
     RetrievedDocTrace,
+    SkippedToolTrace,
     ToolCallTrace,
 )
 from app.retrieval import retrieve_policy_chunks
 
 
-def _select_account_tools(cardholder_id: str, question: str) -> tuple[list[ToolCallTrace], list[AccountCitation], dict]:
-    """Deterministically call relevant system-of-record tools for the question."""
+def _select_account_tools(
+    cardholder_id: str, question: str, intent_label: str | None = None
+) -> tuple[list[ToolCallTrace], list[AccountCitation], dict]:
+    """
+    Call only the system-of-record tools required for the classified intent:
+    - fee_explanation: profile, due_dates_and_fees, payments
+    - payment_info: profile, due_dates_and_fees
+    - policy / money_request / out_of_scope: profile only
+    - other / None (fallback): keyword-based selection (current behaviour)
+    """
     q = question.lower()
     tool_traces: list[ToolCallTrace] = []
     citations: list[AccountCitation] = []
     tool_data: dict = {}
 
-    need_fees_or_payments = any(
-        k in q for k in ("fee", "late", "payment", "paid", "due", "minimum", "statement", "grace", "balance", "bill")
-    )
-    need_disputes = any(
-        k in q for k in ("dispute", "claim", "fraud", "unauthorized", "duplicate", "charge", "transaction")
-    )
+    if intent_label in ("policy", "money_request", "out_of_scope"):
+        return tool_traces, citations, tool_data
 
-    if need_fees_or_payments:
+    if intent_label == "fee_explanation":
+        need_due_fees = True
+        need_payments = True
+        need_disputes = False
+        need_transactions = False
+    elif intent_label == "payment_info":
+        need_due_fees = True
+        need_payments = False
+        need_disputes = False
+        need_transactions = False
+    else:
+        # "other" or None fallback: current behaviour
+        need_due_fees = any(
+            k in q for k in ("fee", "late", "payment", "paid", "due", "minimum", "statement", "grace", "balance", "bill")
+        )
+        need_payments = need_due_fees
+        need_disputes = any(
+            k in q for k in ("dispute", "claim", "fraud", "unauthorized", "duplicate", "charge", "transaction")
+        )
+        need_transactions = need_disputes
+
+    if need_due_fees:
         due_fees = tools.get_due_dates_and_fees(cardholder_id)
         tool_data["due_dates_and_fees"] = due_fees
         tool_traces.append(
@@ -77,6 +103,7 @@ def _select_account_tools(cardholder_id: str, question: str) -> tuple[list[ToolC
                 )
             )
 
+    if need_payments:
         payments = tools.get_payments(cardholder_id)
         tool_data["payments"] = [p.model_dump() for p in payments]
         tool_traces.append(
@@ -118,6 +145,7 @@ def _select_account_tools(cardholder_id: str, question: str) -> tuple[list[ToolC
                 )
             )
 
+    if need_transactions:
         txns = tools.get_transactions(cardholder_id)
         tool_data["transactions"] = [t.model_dump() for t in txns]
         tool_traces.append(
@@ -153,8 +181,24 @@ async def handle_ask(
         summary=f"Loaded {profile.name} ({profile.masked_card_number}) on {profile.program_name}.",
     )
 
+    intent_label: str | None = None
+    waiver_detected_by: str | None = None
+
     def _finalize(resp: AskResponse, sent_to_llm: bool) -> AskResponse:
         resp.trace.cvv_detected = has_cvv
+        resp.trace.intent_label = intent_label
+        resp.trace.waiver_detected_by = waiver_detected_by
+        called_names = {t.tool_name for t in resp.trace.tools_called}
+        resp.trace.tools_skipped = [
+            SkippedToolTrace(tool_name=name)
+            for name in (
+                "get_due_dates_and_fees",
+                "get_payments",
+                "get_open_disputes",
+                "get_transactions",
+            )
+            if name not in called_names
+        ]
         audit_id = record_audit_entry(
             cardholder_id=cardholder_id,
             masked_account=profile.masked_card_number,
@@ -196,8 +240,19 @@ async def handle_ask(
             sent_to_llm=False,
         )
 
-    # 2. PRE-LLM GUARDRAIL: Waiver / Refund / Credit Blocker
-    if detect_waiver_request(sanitized_question):
+    # 2. PRE-LLM GUARDRAIL: Hybrid Waiver / Refund / Credit Blocker (Rules OR Classifier)
+    # Skip classifier when keyword rules already flag the question (cuts LLM calls).
+    rule_waiver = detect_waiver_request(sanitized_question)
+    if rule_waiver:
+        intent_label = "money_request"
+        clf_waiver = False
+    else:
+        intent_label = await classify_intent(sanitized_question)
+        clf_waiver = intent_label == "money_request"
+
+    if rule_waiver or clf_waiver:
+        waiver_detected_by = "rules" if rule_waiver else "classifier"
+
         due_fees = tools.get_due_dates_and_fees(cardholder_id)
         waiver_chunks = retrieve_policy_chunks(
             "fee waiver policy", program_id=profile.program_id, top_k=1, min_score=0.1
@@ -269,8 +324,10 @@ async def handle_ask(
     # 3. PROGRAM-ISOLATED POLICY RETRIEVAL
     retrieved = retrieve_policy_chunks(sanitized_question, program_id=profile.program_id, top_k=3)
 
-    # 4. SYSTEM OF RECORD TOOL CALLS
-    tool_traces, account_citations, tool_data = _select_account_tools(cardholder_id, sanitized_question)
+    # 4. SYSTEM OF RECORD TOOL CALLS (data-minimised by intent)
+    tool_traces, account_citations, tool_data = _select_account_tools(
+        cardholder_id, sanitized_question, intent_label
+    )
     all_tool_traces = [profile_trace] + tool_traces
 
     # 5. PRE-LLM GUARDRAIL: Off-policy / Insufficient Information Fallback

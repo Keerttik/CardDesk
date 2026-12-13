@@ -3,6 +3,7 @@
 import logging
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
@@ -15,11 +16,17 @@ from app.audit import (
     update_audit_feedback,
 )
 from app.copilot import handle_ask
-from app.eval_suite import EVAL_CASES, iter_eval_stream, run_eval_suite
+from app.eval_suite import (
+    get_all_eval_cases,
+    iter_eval_stream,
+    promote_candidate_to_eval,
+    run_eval_suite,
+)
 from app.guardrails import redact_sensitive_data
 from app.models import (
     AskRequest,
     AskResponse,
+    CandidateEvalCase,
     EvalRunResponse,
     FeedbackRequest,
     FeedbackSummary,
@@ -42,6 +49,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="CardDesk Copilot", version="0.1.0", lifespan=lifespan)
 
 _FEEDBACK_STORE: list[dict] = []
+_REVIEW_QUEUE: list[CandidateEvalCase] = []
+_CANDIDATE_SEQ = 0
 
 _RATE_LIMIT_MAX = 20
 _RATE_LIMIT_WINDOW_SEC = 3600
@@ -110,7 +119,7 @@ async def ask_copilot(request: AskRequest, http_request: Request):
 
 @app.get("/api/eval/cases")
 async def get_eval_cases():
-    return {"cases": [c.model_dump() for c in EVAL_CASES]}
+    return {"cases": [c.model_dump() for c in get_all_eval_cases()]}
 
 
 @app.post("/api/eval/run", response_model=EvalRunResponse)
@@ -123,7 +132,7 @@ async def run_evals(http_request: Request):
 async def stream_evals(http_request: Request):
     _check_rate_limit(http_request)
     return StreamingResponse(
-        iter_eval_stream(batch_size=2),
+        iter_eval_stream(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -131,6 +140,7 @@ async def stream_evals(http_request: Request):
 
 @app.post("/api/feedback")
 async def submit_feedback(req: FeedbackRequest):
+    global _CANDIDATE_SEQ
     safe_q, _ = redact_sensitive_data(req.question or "")
     entry = {
         "action": req.action,
@@ -140,7 +150,52 @@ async def submit_feedback(req: FeedbackRequest):
     }
     _FEEDBACK_STORE.append(entry)
     update_audit_feedback(req.audit_id, req.action)
+
+    if req.action in ("edit", "reject") and safe_q.strip():
+        _CANDIDATE_SEQ += 1
+        safe_orig, _ = redact_sensitive_data(req.original_answer or "")
+        safe_edit, _ = redact_sensitive_data(req.edited_answer or "") if req.edited_answer else ("", False)
+        profile = tools.get_cardholder_profile(req.cardholder_id or "")
+        prog_name = req.program_name or (profile.program_name if profile else "Unknown Program")
+        _REVIEW_QUEUE.append(
+            CandidateEvalCase(
+                candidate_id=f"CAND-{_CANDIDATE_SEQ:03d}",
+                masked_question=safe_q,
+                cardholder_id=req.cardholder_id or "ch_001",
+                program_name=prog_name,
+                original_answer=safe_orig,
+                edited_answer=safe_edit if req.action == "edit" else None,
+                reason=req.reason if req.action == "reject" else None,
+                action=req.action,
+                created_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            )
+        )
+
     return {"status": "ok", "total": len(_FEEDBACK_STORE)}
+
+
+@app.get("/api/eval/review-queue")
+async def get_review_queue():
+    return {"candidates": [c.model_dump() for c in _REVIEW_QUEUE]}
+
+
+@app.post("/api/eval/review-queue/{candidate_id}/promote")
+async def promote_review_candidate(candidate_id: str):
+    for idx, cand in enumerate(_REVIEW_QUEUE):
+        if cand.candidate_id == candidate_id:
+            tc = promote_candidate_to_eval(cand)
+            _REVIEW_QUEUE.pop(idx)
+            return {"status": "promoted", "eval_case": tc.model_dump()}
+    raise HTTPException(status_code=404, detail="Candidate not found")
+
+
+@app.post("/api/eval/review-queue/{candidate_id}/dismiss")
+async def dismiss_review_candidate(candidate_id: str):
+    for idx, cand in enumerate(_REVIEW_QUEUE):
+        if cand.candidate_id == candidate_id:
+            _REVIEW_QUEUE.pop(idx)
+            return {"status": "dismissed"}
+    raise HTTPException(status_code=404, detail="Candidate not found")
 
 
 @app.get("/api/compliance/audit")

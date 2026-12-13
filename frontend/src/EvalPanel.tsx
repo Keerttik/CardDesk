@@ -7,7 +7,12 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react'
-import type { EvalRunResponse, EvalTestCase, FeedbackSummary } from './types'
+import type {
+  CandidateEvalCase,
+  EvalRunResponse,
+  EvalTestCase,
+  FeedbackSummary,
+} from './types'
 
 function getProgramTagClass(programName: string): string {
   const key = programName.toLowerCase()
@@ -33,17 +38,36 @@ export default function EvalPanel() {
   >({})
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
   const [feedback, setFeedback] = useState<FeedbackSummary | null>(null)
+  const [candidates, setCandidates] = useState<CandidateEvalCase[]>([])
 
-  useEffect(() => {
+  function refreshCasesAndQueue() {
     fetch('/api/eval/cases')
       .then((res) => res.json())
       .then((data) => setCases(data.cases || []))
       .catch(() => {})
+    fetch('/api/eval/review-queue')
+      .then((res) => res.json())
+      .then((data) => setCandidates(data.candidates || []))
+      .catch(() => {})
+  }
+
+  useEffect(() => {
+    refreshCasesAndQueue()
     fetch('/api/feedback/summary')
       .then((res) => res.json())
       .then((data) => setFeedback(data))
       .catch(() => {})
   }, [])
+
+  async function handlePromote(candidateId: string) {
+    await fetch(`/api/eval/review-queue/${candidateId}/promote`, { method: 'POST' })
+    refreshCasesAndQueue()
+  }
+
+  async function handleDismiss(candidateId: string) {
+    await fetch(`/api/eval/review-queue/${candidateId}/dismiss`, { method: 'POST' })
+    refreshCasesAndQueue()
+  }
 
   function toggleRow(id: string) {
     setExpandedIds((prev) => {
@@ -188,6 +212,85 @@ export default function EvalPanel() {
         </div>
       )}
 
+      {/* Review Queue Section */}
+      <div className="rounded-[24px] border border-[#DCDFE0] bg-white p-6 shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-[18px] font-bold text-[#0D2442]">
+              Review Queue ({candidates.length})
+            </h3>
+            <p className="mt-0.5 text-xs font-medium text-[#55606A]">
+              Every rejected answer becomes a test, so the same mistake can&apos;t ship twice.
+            </p>
+          </div>
+        </div>
+
+        {candidates.length === 0 ? (
+          <p className="mt-3 text-xs text-[#55606A]">
+            No candidate eval cases yet. Reject or edit an answer in the Agent Console to queue one here.
+          </p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {candidates.map((cand) => (
+              <div
+                key={cand.candidate_id}
+                className="rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] p-4 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-bold text-[#0D2442]">
+                      {cand.candidate_id}
+                    </span>
+                    <span
+                      className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getProgramTagClass(
+                        cand.program_name,
+                      )}`}
+                    >
+                      {cand.program_name}
+                    </span>
+                    <span className="rounded-full border border-[#DCDFE0] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#55606A]">
+                      {cand.action === 'edit' ? 'Edited' : `Rejected: ${cand.reason || 'Other'}`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handlePromote(cand.candidate_id)}
+                      className="rounded-[40px] bg-[#1C8195] px-3.5 py-1 text-xs font-bold text-white transition hover:bg-[#16697A]"
+                    >
+                      Promote to eval suite
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDismiss(cand.candidate_id)}
+                      className="rounded-[40px] border border-[#1C8195] bg-white px-3.5 py-1 text-xs font-semibold text-[#1C8195] transition hover:bg-[#E8F5F7]"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+                <div className="mt-2.5 space-y-1.5">
+                  <div>
+                    <span className="font-semibold text-[#55606A]">Masked question: </span>
+                    <span className="font-semibold text-[#0D2442]">{cand.masked_question}</span>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-[#55606A]">Original answer: </span>
+                    <span className="text-[#333F48]">{cand.original_answer}</span>
+                  </div>
+                  {cand.edited_answer && (
+                    <div>
+                      <span className="font-semibold text-[#008E4A]">Agent&apos;s edit: </span>
+                      <span className="font-medium text-[#0D2442]">{cand.edited_answer}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Results / Test Cases Table */}
       <div className="overflow-hidden rounded-[24px] border border-[#DCDFE0] bg-white shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
         <div className="overflow-x-auto">
@@ -226,6 +329,11 @@ export default function EvalPanel() {
                       <td className="px-4 py-3.5">
                         <div className="font-mono font-bold text-[#0D2442]">{row.id}</div>
                         <div className="text-[11px] font-medium text-[#55606A]">{row.category}</div>
+                        {row.source && (
+                          <span className="mt-1 inline-block rounded-full border border-[#59BEC9] bg-[#E8F5F7] px-2 py-0.5 text-[10px] font-bold text-[#1C8195]">
+                            {row.source}
+                          </span>
+                        )}
                       </td>
                       <td className="max-w-xs px-4 py-3.5">
                         <div className="font-semibold text-[#0D2442]">{row.question}</div>
