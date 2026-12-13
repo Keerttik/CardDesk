@@ -280,7 +280,7 @@ export default function EvalPanel() {
                         )}
                       </td>
                       <td className="px-4 py-3.5 font-mono text-[11px] font-medium tabular-nums text-[#333F48]">
-                        {isResult ? `${row.latency_ms}ms` : '—'}
+                        {isResult ? `${row.latency_ms}ms` : '-'}
                       </td>
                     </tr>
 

@@ -1,9 +1,10 @@
 """FastAPI application entrypoint for CardDesk Copilot."""
 
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from app import tools
@@ -35,6 +36,29 @@ app = FastAPI(title="CardDesk Copilot", version="0.1.0", lifespan=lifespan)
 
 _FEEDBACK_STORE: list[dict] = []
 
+_RATE_LIMIT_MAX = 20
+_RATE_LIMIT_WINDOW_SEC = 3600
+_RATE_LIMIT_BUCKETS: dict[str, list[float]] = {}
+
+
+def _check_rate_limit(request: Request) -> None:
+    """Enforce an in-memory 20 requests/hour/IP limit on answer and eval endpoints."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    ip = forwarded.split(",")[0].strip() if forwarded else (
+        request.client.host if request.client else "unknown"
+    )
+    now = time.monotonic()
+    cutoff = now - _RATE_LIMIT_WINDOW_SEC
+    bucket = [ts for ts in _RATE_LIMIT_BUCKETS.get(ip, []) if ts > cutoff]
+    if len(bucket) >= _RATE_LIMIT_MAX:
+        _RATE_LIMIT_BUCKETS[ip] = bucket
+        raise HTTPException(
+            status_code=429,
+            detail="Demo limit reached, please try again later.",
+        )
+    bucket.append(now)
+    _RATE_LIMIT_BUCKETS[ip] = bucket
+
 
 @app.get("/api/health")
 async def health():
@@ -61,7 +85,8 @@ async def get_cardholder_details(cardholder_id: str):
 
 
 @app.post("/api/ask", response_model=AskResponse)
-async def ask_copilot(request: AskRequest):
+async def ask_copilot(request: AskRequest, http_request: Request):
+    _check_rate_limit(http_request)
     if not request.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
     try:
@@ -78,12 +103,14 @@ async def get_eval_cases():
 
 
 @app.post("/api/eval/run", response_model=EvalRunResponse)
-async def run_evals():
+async def run_evals(http_request: Request):
+    _check_rate_limit(http_request)
     return await run_eval_suite()
 
 
 @app.get("/api/eval/stream")
-async def stream_evals():
+async def stream_evals(http_request: Request):
+    _check_rate_limit(http_request)
     return StreamingResponse(
         iter_eval_stream(batch_size=2),
         media_type="text/event-stream",

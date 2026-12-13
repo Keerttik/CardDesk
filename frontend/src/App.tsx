@@ -357,7 +357,7 @@ export default function App() {
                 >
                   {cardholders.map((ch) => (
                     <option key={ch.cardholder_id} value={ch.cardholder_id}>
-                      {ch.name} ({ch.masked_card_number}) — {ch.program_name}
+                      {ch.name} ({ch.masked_card_number}) - {ch.program_name}
                     </option>
                   ))}
                 </select>
@@ -400,7 +400,7 @@ export default function App() {
                         <dd className="text-right font-semibold tabular-nums text-[#0D2442]">
                           {nextDue
                             ? `${formatDateLong(nextDue.due_date)} ($${nextDue.minimum_payment_due.toFixed(2)} min)`
-                            : '—'}
+                            : '-'}
                         </dd>
                       </div>
                       <div className="flex items-start justify-between gap-3">
@@ -532,7 +532,7 @@ export default function App() {
                 <div className="flex h-64 flex-col items-center justify-center rounded-[24px] border border-dashed border-[#DCDFE0] bg-[#F4F5F5]/60 p-8 text-center">
                   <HelpCircle className="h-8 w-8 text-[#55606A]/60" />
                   <p className="mt-3 text-sm font-medium text-[#55606A]">
-                    Select a cardholder and ask a question to get a grounded, cited answer.
+                    Try this: tap &apos;Can you waive the fee?&apos; to see the guardrail stop a promise, or &apos;Why was I charged a late fee?&apos; for a grounded, cited answer.
                   </p>
                 </div>
               )}
@@ -758,7 +758,7 @@ export default function App() {
                             {cit.type === 'policy' ? (
                               <>
                                 <div className="font-bold text-[#0D2442]">
-                                  Policy: {cit.program_name} — {cit.section_title}
+                                  Policy: {cit.program_name} - {cit.section_title}
                                 </div>
                                 <p className="mt-1 leading-relaxed text-[#333F48]">
                                   {cit.snippet}
@@ -815,7 +815,7 @@ export default function App() {
                               <span className="font-mono font-bold text-[#0D2442]">
                                 {t.tool_name}
                               </span>{' '}
-                              — {t.summary}
+                              - {t.summary}
                             </li>
                           ))}
                         </ul>
