@@ -258,10 +258,10 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-[22px] font-bold leading-tight tracking-tight text-white">
-                CardDesk Copilot
+                CardDesk
               </h1>
               <p className="text-xs font-medium text-white/75">
-                Internal Agent-Assist Console
+                Agent Assist Console
               </p>
             </div>
           </div>
