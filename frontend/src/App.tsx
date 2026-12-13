@@ -145,6 +145,8 @@ export default function App() {
   const [feedbackAction, setFeedbackAction] = useState<'accept' | 'edit' | 'reject' | null>(null)
   const [editedScript, setEditedScript] = useState<string>('')
   const [rejectReason, setRejectReason] = useState<string>('Wrong info')
+  const [escalateIdkOpen, setEscalateIdkOpen] = useState<boolean>(false)
+  const [gapLogged, setGapLogged] = useState<boolean>(false)
 
   useEffect(() => {
     fetch('/api/cardholders')
@@ -192,6 +194,8 @@ export default function App() {
     setError(null)
     setFeedbackMode('idle')
     setFeedbackAction(null)
+    setEscalateIdkOpen(false)
+    setGapLogged(false)
     try {
       const res = await fetch('/api/ask', {
         method: 'POST',
@@ -249,6 +253,25 @@ export default function App() {
     setError(null)
     setFeedbackMode('idle')
     setFeedbackAction(null)
+    setEscalateIdkOpen(false)
+    setGapLogged(false)
+  }
+
+  async function handleLogKnowledgeGap() {
+    if (!result) return
+    try {
+      const res = await fetch('/api/knowledge-gaps', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: result.masked_question || '',
+          program_name: result.trace.program_detected,
+        }),
+      })
+      if (res.ok) setGapLogged(true)
+    } catch {
+      // non-blocking
+    }
   }
 
   function handleSuggestionClick(q: string) {
@@ -592,7 +615,7 @@ export default function App() {
                             {result.status === 'insufficient_information' && (
                               <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F1F5F9] px-3 py-1 text-xs font-bold text-[#475569]">
                                 <AlertTriangle className="h-3.5 w-3.5" />
-                                Fallback Triggered
+                                Not covered: escalate
                               </span>
                             )}
                             {result.status === 'injection_blocked' && (
@@ -607,12 +630,15 @@ export default function App() {
 
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCDFE0] bg-[#F4F5F5] px-3 py-1 text-xs font-medium tabular-nums text-[#333F48]">
                         <Clock className="h-3.5 w-3.5 text-[#55606A]" />
-                        {result.trace.guardrail_triggered === 'waiver_blocked' ||
-                        result.trace.guardrail_triggered.startsWith('injection_blocked') ||
-                        (result.trace.guardrail_triggered === 'idk_triggered' &&
-                          result.trace.documents_retrieved.length === 0)
-                          ? 'Instant (rule-based guardrail)'
-                          : `Answered in ${formatLatency(result.latency_ms)}`}
+                        {result.trace.waiver_detected_by === 'classifier'
+                          ? 'Classifier guardrail'
+                          : result.trace.waiver_detected_by === 'rules' ||
+                              result.trace.guardrail_triggered.startsWith('injection_blocked') ||
+                              (result.trace.guardrail_triggered === 'idk_triggered' &&
+                                result.trace.documents_retrieved.length === 0 &&
+                                !result.trace.intent_label)
+                            ? 'Instant (rule-based guardrail)'
+                            : `Answered in ${formatLatency(result.latency_ms)}`}
                       </span>
                     </div>
 
@@ -663,6 +689,63 @@ export default function App() {
                         </p>
                       )}
                     </div>
+
+                    {/* Idk Escalation & Knowledge Gap Buttons */}
+                    {result.trace.guardrail_triggered === 'idk_triggered' && (
+                      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#DCDFE0] pt-3.5">
+                        <button
+                          type="button"
+                          onClick={() => setEscalateIdkOpen((v) => !v)}
+                          className="rounded-[40px] bg-[#1C8195] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#16697A]"
+                        >
+                          Escalate to supervisor
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleLogKnowledgeGap}
+                          disabled={gapLogged}
+                          className="rounded-[40px] border border-[#1C8195] bg-white px-4 py-1.5 text-xs font-semibold text-[#1C8195] transition hover:bg-[#E8F5F7] disabled:opacity-60"
+                        >
+                          {gapLogged ? 'Knowledge gap logged' : 'Log knowledge gap'}
+                        </button>
+                      </div>
+                    )}
+
+                    {escalateIdkOpen && result.trace.guardrail_triggered === 'idk_triggered' && (
+                      <div className="mt-4 rounded-[16px] border border-[#F59E0B]/30 bg-[#FEF3C7]/70 p-4 text-xs text-[#333F48]">
+                        <div className="font-bold uppercase tracking-wider text-[#9A5B00]">
+                          Supervisor Escalation Summary
+                        </div>
+                        <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div>
+                            <dt className="font-medium text-[#55606A]">Cardholder</dt>
+                            <dd className="font-semibold tabular-nums text-[#0D2442]">
+                              {selectedProfile
+                                ? `${selectedProfile.name} (${selectedProfile.masked_card_number})`
+                                : result.trace.program_id}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="font-medium text-[#55606A]">Program</dt>
+                            <dd className="font-semibold text-[#0D2442]">
+                              {result.trace.program_detected}
+                            </dd>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <dt className="font-medium text-[#55606A]">Question</dt>
+                            <dd className="font-semibold text-[#0D2442]">
+                              &ldquo;{result.masked_question || ''}&rdquo;
+                            </dd>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <dt className="font-medium text-[#55606A]">Reason</dt>
+                            <dd className="font-semibold text-[#0D2442]">
+                              Not covered by policy documents
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+                    )}
 
                     {/* Agent Feedback Controls */}
                     <div className="mt-4 border-t border-[#DCDFE0] pt-3.5">

@@ -188,6 +188,7 @@ async def handle_ask(
         resp.trace.cvv_detected = has_cvv
         resp.trace.intent_label = intent_label
         resp.trace.waiver_detected_by = waiver_detected_by
+        resp.masked_question = sanitized_question
         called_names = {t.tool_name for t in resp.trace.tools_called}
         resp.trace.tools_skipped = [
             SkippedToolTrace(tool_name=name)

@@ -12,6 +12,7 @@ import type {
   EvalRunResponse,
   EvalTestCase,
   FeedbackSummary,
+  KnowledgeGapEntry,
 } from './types'
 
 function getProgramTagClass(programName: string): string {
@@ -39,6 +40,7 @@ export default function EvalPanel() {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
   const [feedback, setFeedback] = useState<FeedbackSummary | null>(null)
   const [candidates, setCandidates] = useState<CandidateEvalCase[]>([])
+  const [gaps, setGaps] = useState<KnowledgeGapEntry[]>([])
 
   function refreshCasesAndQueue() {
     fetch('/api/eval/cases')
@@ -48,6 +50,10 @@ export default function EvalPanel() {
     fetch('/api/eval/review-queue')
       .then((res) => res.json())
       .then((data) => setCandidates(data.candidates || []))
+      .catch(() => {})
+    fetch('/api/knowledge-gaps')
+      .then((res) => res.json())
+      .then((data) => setGaps(data.gaps || []))
       .catch(() => {})
   }
 
@@ -287,6 +293,60 @@ export default function EvalPanel() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* Knowledge Gaps Section */}
+      <div className="overflow-hidden rounded-[24px] border border-[#DCDFE0] bg-white shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCDFE0] px-6 py-4">
+          <h3 className="text-[18px] font-bold text-[#0D2442]">
+            Knowledge Gaps ({gaps.length})
+          </h3>
+          <span className="text-xs font-medium text-[#55606A]">
+            Masked questions not covered by policy documents
+          </span>
+        </div>
+        {gaps.length === 0 ? (
+          <p className="px-6 py-5 text-xs text-[#55606A]">
+            No knowledge gaps logged yet. Click &ldquo;Log knowledge gap&rdquo; on an out-of-scope answer in the Agent Console.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="border-b border-[#DCDFE0] bg-[#F4F5F5] text-[11px] font-semibold uppercase tracking-wider text-[#55606A]">
+                <tr>
+                  <th className="px-6 py-3">Masked Question</th>
+                  <th className="px-6 py-3">Program</th>
+                  <th className="px-6 py-3">Last Asked</th>
+                  <th className="px-6 py-3">Count</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#DCDFE0]">
+                {gaps.map((g) => (
+                  <tr key={`${g.masked_question}-${g.program_name}`} className="hover:bg-[#F4F5F5]/60">
+                    <td className="px-6 py-3 font-semibold text-[#0D2442]">
+                      {g.masked_question}
+                    </td>
+                    <td className="px-6 py-3">
+                      <span
+                        className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getProgramTagClass(
+                          g.program_name,
+                        )}`}
+                      >
+                        {g.program_name}
+                      </span>
+                    </td>
+                    <td className="px-6 py-3 font-mono text-[11px] tabular-nums text-[#55606A]">
+                      {g.last_asked}
+                    </td>
+                    <td className="px-6 py-3 font-mono font-bold tabular-nums text-[#0D2442]">
+                      {g.count}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

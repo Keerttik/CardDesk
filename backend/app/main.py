@@ -30,6 +30,8 @@ from app.models import (
     EvalRunResponse,
     FeedbackRequest,
     FeedbackSummary,
+    KnowledgeGapEntry,
+    KnowledgeGapRequest,
 )
 from app.retrieval import run_startup_sanity_check
 
@@ -51,6 +53,7 @@ app = FastAPI(title="CardDesk Copilot", version="0.1.0", lifespan=lifespan)
 _FEEDBACK_STORE: list[dict] = []
 _REVIEW_QUEUE: list[CandidateEvalCase] = []
 _CANDIDATE_SEQ = 0
+_KNOWLEDGE_GAPS: list[KnowledgeGapEntry] = []
 
 _RATE_LIMIT_MAX = 20
 _RATE_LIMIT_WINDOW_SEC = 3600
@@ -207,6 +210,35 @@ async def get_compliance_audit():
 async def get_compliance_last_input():
     last = get_last_model_input()
     return {"last_input": last.model_dump() if last else None}
+
+
+@app.post("/api/knowledge-gaps")
+async def log_knowledge_gap(req: KnowledgeGapRequest):
+    safe_q, _ = redact_sensitive_data(req.question or "")
+    safe_q = safe_q.strip()
+    if not safe_q:
+        raise HTTPException(status_code=400, detail="Question cannot be empty.")
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    key = (safe_q.lower(), req.program_name)
+    for gap in _KNOWLEDGE_GAPS:
+        if (gap.masked_question.lower(), gap.program_name) == key:
+            gap.count += 1
+            gap.last_asked = now_str
+            return {"status": "updated", "gap": gap.model_dump()}
+    entry = KnowledgeGapEntry(
+        masked_question=safe_q,
+        program_name=req.program_name,
+        last_asked=now_str,
+        count=1,
+    )
+    _KNOWLEDGE_GAPS.append(entry)
+    return {"status": "created", "gap": entry.model_dump()}
+
+
+@app.get("/api/knowledge-gaps")
+async def get_knowledge_gaps():
+    ordered = sorted(_KNOWLEDGE_GAPS, key=lambda g: (g.count, g.last_asked), reverse=True)
+    return {"gaps": [g.model_dump() for g in ordered]}
 
 
 @app.get("/api/feedback/summary", response_model=FeedbackSummary)

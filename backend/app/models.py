@@ -145,6 +145,19 @@ class AskResponse(BaseModel):
     trace: ReasoningTrace
     latency_ms: int
     audit_id: Optional[str] = None
+    masked_question: Optional[str] = None
+
+
+class KnowledgeGapRequest(BaseModel):
+    question: str
+    program_name: str
+
+
+class KnowledgeGapEntry(BaseModel):
+    masked_question: str
+    program_name: str
+    last_asked: str
+    count: int
 
 
 class AuditLogEntry(BaseModel):

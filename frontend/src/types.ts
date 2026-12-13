@@ -114,6 +114,14 @@ export interface AskResponse {
   trace: ReasoningTrace;
   latency_ms: number;
   audit_id?: string | null;
+  masked_question?: string | null;
+}
+
+export interface KnowledgeGapEntry {
+  masked_question: string;
+  program_name: string;
+  last_asked: string;
+  count: number;
 }
 
 export interface AuditLogEntry {
