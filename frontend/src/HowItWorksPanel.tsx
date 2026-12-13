@@ -87,9 +87,16 @@ const WORKFLOW_STAGES: WorkflowStage[] = [
       },
       {
         step: 4,
+        title: 'Intent classifier',
+        description: 'Labels intent (fee, payment, policy, money request, or out of scope).',
+        type: 'AI',
+        icon: Sparkles,
+      },
+      {
+        step: 5,
         title: 'Safety pre-checks',
         description:
-          'Injection blocked, card data masked, waiver and refund requests routed to a supervisor.',
+          'Rules + classifier, fail closed. Injection blocked, card data masked, waiver and refund requests routed to a supervisor.',
         type: 'Rules',
         icon: Shield,
       },
@@ -99,7 +106,7 @@ const WORKFLOW_STAGES: WorkflowStage[] = [
     label: 'GROUNDED AI',
     steps: [
       {
-        step: 5,
+        step: 6,
         title: 'Program-only retrieval',
         description:
           "Policies for the caller's card program, plus account data from the system of record.",
@@ -107,7 +114,7 @@ const WORKFLOW_STAGES: WorkflowStage[] = [
         icon: Database,
       },
       {
-        step: 6,
+        step: 7,
         title: 'Draft answer',
         description: 'LLM writes a short agent script (temperature 0).',
         type: 'AI',
@@ -119,7 +126,7 @@ const WORKFLOW_STAGES: WorkflowStage[] = [
     label: 'AFTER THE AI',
     steps: [
       {
-        step: 7,
+        step: 8,
         title: 'Output checks',
         description:
           'Every number and date must match source data; otherwise "I don\'t know".',
@@ -132,11 +139,18 @@ const WORKFLOW_STAGES: WorkflowStage[] = [
     label: 'HUMAN DECIDES',
     steps: [
       {
-        step: 8,
+        step: 9,
         title: 'Agent reviews',
         description: 'Checks citations, then decides what to say.',
         type: 'Human',
         icon: UserCheck,
+      },
+      {
+        step: 10,
+        title: 'Escalate / log knowledge gap',
+        description: 'Escalate uncovered requests to a supervisor or log a knowledge gap.',
+        type: 'Human',
+        icon: Shield,
       },
     ],
   },
@@ -198,6 +212,21 @@ const PRODUCT_DECISIONS: ProductDecision[] = [
     decision: 'Mask sensitive data before the LLM',
     why: 'PCI DSS and privacy',
     tradeoff: "Agents can't paste full numbers even by mistake",
+  },
+  {
+    decision: 'Hybrid detection (classifier + rules)',
+    why: 'Customers rephrase; rules alone miss paraphrases.',
+    tradeoff: 'One extra model call.',
+  },
+  {
+    decision: 'Intent-based tool routing',
+    why: 'Data minimisation and lower latency.',
+    tradeoff: 'A wrong intent could skip a needed tool, so "other" falls back to all tools.',
+  },
+  {
+    decision: 'Feedback becomes tests',
+    why: "The same mistake can't ship twice.",
+    tradeoff: 'Needs a reviewer to promote cases.',
   },
 ]
 
