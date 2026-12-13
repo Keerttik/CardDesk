@@ -8,6 +8,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from app import tools
+from app.audit import (
+    get_last_model_input,
+    get_recent_audit_entries,
+    update_audit_feedback,
+)
 from app.copilot import handle_ask
 from app.eval_suite import EVAL_CASES, iter_eval_stream, run_eval_suite
 from app.guardrails import redact_sensitive_data
@@ -90,7 +95,11 @@ async def ask_copilot(request: AskRequest, http_request: Request):
     if not request.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
     try:
-        return await handle_ask(request.cardholder_id, request.question)
+        return await handle_ask(
+            request.cardholder_id,
+            request.question,
+            record_last_input_flag=True,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -128,7 +137,19 @@ async def submit_feedback(req: FeedbackRequest):
         "question": safe_q,
     }
     _FEEDBACK_STORE.append(entry)
+    update_audit_feedback(req.audit_id, req.action)
     return {"status": "ok", "total": len(_FEEDBACK_STORE)}
+
+
+@app.get("/api/compliance/audit")
+async def get_compliance_audit():
+    return {"entries": [e.model_dump() for e in get_recent_audit_entries(limit=20)]}
+
+
+@app.get("/api/compliance/last-input")
+async def get_compliance_last_input():
+    last = get_last_model_input()
+    return {"last_input": last.model_dump() if last else None}
 
 
 @app.get("/api/feedback/summary", response_model=FeedbackSummary)

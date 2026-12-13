@@ -14,6 +14,7 @@ import {
   Send,
   ShieldAlert,
   ShieldBan,
+  ShieldCheck,
   TrendingUp,
   Wrench,
   X,
@@ -21,6 +22,7 @@ import {
 import BusinessImpactPanel from './BusinessImpactPanel'
 import EvalPanel from './EvalPanel'
 import HowItWorksPanel from './HowItWorksPanel'
+import SecurityCompliancePanel from './SecurityCompliancePanel'
 import type { AskResponse, CardholderDetails, CardholderProfile } from './types'
 
 interface SuggestedQuestion {
@@ -130,7 +132,7 @@ function buildLikelyQuestions(
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'console' | 'evals' | 'how-it-works' | 'business-impact'>('console')
+  const [activeTab, setActiveTab] = useState<'console' | 'evals' | 'how-it-works' | 'business-impact' | 'security'>('console')
   const [cardholders, setCardholders] = useState<CardholderProfile[]>([])
   const [selectedId, setSelectedId] = useState<string>('ch_001')
   const [callerDetails, setCallerDetails] = useState<CardholderDetails | null>(null)
@@ -217,6 +219,7 @@ export default function App() {
           reason: action === 'reject' ? reason : undefined,
           cardholder_id: selectedId,
           question,
+          audit_id: result?.audit_id ?? undefined,
         }),
       })
       if (action === 'edit' && result) {
@@ -315,6 +318,18 @@ export default function App() {
               <TrendingUp className="h-4 w-4" />
               Business Impact
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('security')}
+              className={`inline-flex items-center gap-1.5 border-b-2 pb-1.5 text-sm font-semibold text-white transition ${
+                activeTab === 'security'
+                  ? 'border-[#59BEC9]'
+                  : 'border-transparent text-white/75 hover:text-white'
+              }`}
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Security &amp; Compliance
+            </button>
           </nav>
         </div>
       </header>
@@ -337,6 +352,10 @@ export default function App() {
         ) : activeTab === 'business-impact' ? (
           <main className="mx-auto max-w-6xl px-6 py-8">
             <BusinessImpactPanel />
+          </main>
+        ) : activeTab === 'security' ? (
+          <main className="mx-auto max-w-6xl px-6 py-8">
+            <SecurityCompliancePanel />
           </main>
         ) : (
           <main className="mx-auto grid max-w-6xl grid-cols-1 gap-7 px-6 py-8 lg:grid-cols-12">

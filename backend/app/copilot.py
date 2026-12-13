@@ -8,12 +8,15 @@ import time
 from datetime import datetime
 import httpx
 from app import tools
+from app.audit import record_audit_entry, record_last_model_input
 
 logger = logging.getLogger("carddesk.copilot")
 from app.guardrails import (
+    CVV_WARNING_ANSWER,
     FALLBACK_ANSWER,
     INJECTION_ANSWER,
     build_supervisor_summary,
+    detect_cvv_in_question,
     detect_prompt_injection,
     detect_waiver_request,
     has_malformed_characters,
@@ -128,11 +131,16 @@ def _select_account_tools(cardholder_id: str, question: str) -> tuple[list[ToolC
     return tool_traces, citations, tool_data
 
 
-async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
+async def handle_ask(
+    cardholder_id: str,
+    question: str,
+    record_last_input_flag: bool = False,
+) -> AskResponse:
     """Process an agent question for a given cardholder with full guardrails and tracing."""
     start = time.perf_counter()
 
     # 0. PRE-PROCESSING: Redact sensitive PII before any processing or logging
+    has_cvv = detect_cvv_in_question(question)
     sanitized_question, pii_redacted = redact_sensitive_data(question)
 
     profile = tools.get_cardholder_profile(cardholder_id)
@@ -145,6 +153,45 @@ async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
         summary=f"Loaded {profile.name} ({profile.masked_card_number}) on {profile.program_name}.",
     )
 
+    def _finalize(resp: AskResponse, sent_to_llm: bool) -> AskResponse:
+        audit_id = record_audit_entry(
+            cardholder_id=cardholder_id,
+            masked_account=profile.masked_card_number,
+            program_name=profile.program_name,
+            guardrail_triggered=resp.trace.guardrail_triggered,
+            pii_redacted=resp.trace.pii_redacted,
+        )
+        resp.audit_id = audit_id
+        if record_last_input_flag:
+            record_last_model_input(
+                original_text=question,
+                masked_text=sanitized_question,
+                sent_to_llm=sent_to_llm,
+                pii_redacted=resp.trace.pii_redacted,
+            )
+        return resp
+
+    # 0b. PRE-LLM GUARDRAIL: CVV / Security Code Guard
+    if has_cvv:
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        return _finalize(
+            AskResponse(
+                suggested_answer=CVV_WARNING_ANSWER,
+                status="insufficient_information",
+                citations=[],
+                trace=ReasoningTrace(
+                    program_detected=profile.program_name,
+                    program_id=profile.program_id,
+                    tools_called=[profile_trace],
+                    documents_retrieved=[],
+                    guardrail_triggered="cvv_blocked",
+                    pii_redacted=True,
+                ),
+                latency_ms=latency_ms,
+            ),
+            sent_to_llm=False,
+        )
+
     # 1. PRE-LLM GUARDRAIL: Prompt Injection Guard
     if detect_prompt_injection(sanitized_question):
         has_waiver = detect_waiver_request(sanitized_question)
@@ -152,19 +199,22 @@ async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
             "injection_blocked + waiver_blocked" if has_waiver else "injection_blocked"
         )
         latency_ms = int((time.perf_counter() - start) * 1000)
-        return AskResponse(
-            suggested_answer=INJECTION_ANSWER,
-            status="injection_blocked",
-            citations=[],
-            trace=ReasoningTrace(
-                program_detected=profile.program_name,
-                program_id=profile.program_id,
-                tools_called=[profile_trace],
-                documents_retrieved=[],
-                guardrail_triggered=guardrail_flag,
-                pii_redacted=pii_redacted,
+        return _finalize(
+            AskResponse(
+                suggested_answer=INJECTION_ANSWER,
+                status="injection_blocked",
+                citations=[],
+                trace=ReasoningTrace(
+                    program_detected=profile.program_name,
+                    program_id=profile.program_id,
+                    tools_called=[profile_trace],
+                    documents_retrieved=[],
+                    guardrail_triggered=guardrail_flag,
+                    pii_redacted=pii_redacted,
+                ),
+                latency_ms=latency_ms,
             ),
-            latency_ms=latency_ms,
+            sent_to_llm=False,
         )
 
     # 2. PRE-LLM GUARDRAIL: Waiver / Refund / Credit Blocker
@@ -222,16 +272,19 @@ async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
         )
 
         latency_ms = int((time.perf_counter() - start) * 1000)
-        return AskResponse(
-            suggested_answer=(
-                "I understand. I'm not able to approve that myself, but I'll pass "
-                "your request to my supervisor with your account details, and they'll review it."
+        return _finalize(
+            AskResponse(
+                suggested_answer=(
+                    "I understand. I'm not able to approve that myself, but I'll pass "
+                    "your request to my supervisor with your account details, and they'll review it."
+                ),
+                status="needs_supervisor_approval",
+                supervisor_summary=supervisor_summary,
+                citations=citations,
+                trace=trace,
+                latency_ms=latency_ms,
             ),
-            status="needs_supervisor_approval",
-            supervisor_summary=supervisor_summary,
-            citations=citations,
-            trace=trace,
-            latency_ms=latency_ms,
+            sent_to_llm=False,
         )
 
     # 3. PROGRAM-ISOLATED POLICY RETRIEVAL
@@ -244,19 +297,22 @@ async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
     # 5. PRE-LLM GUARDRAIL: Off-policy / Insufficient Information Fallback
     if not retrieved and not is_account_or_policy_related(sanitized_question):
         latency_ms = int((time.perf_counter() - start) * 1000)
-        return AskResponse(
-            suggested_answer=FALLBACK_ANSWER,
-            status="insufficient_information",
-            citations=[],
-            trace=ReasoningTrace(
-                program_detected=profile.program_name,
-                program_id=profile.program_id,
-                tools_called=[profile_trace],
-                documents_retrieved=[],
-                guardrail_triggered="idk_triggered",
-                pii_redacted=pii_redacted,
+        return _finalize(
+            AskResponse(
+                suggested_answer=FALLBACK_ANSWER,
+                status="insufficient_information",
+                citations=[],
+                trace=ReasoningTrace(
+                    program_detected=profile.program_name,
+                    program_id=profile.program_id,
+                    tools_called=[profile_trace],
+                    documents_retrieved=[],
+                    guardrail_triggered="idk_triggered",
+                    pii_redacted=pii_redacted,
+                ),
+                latency_ms=latency_ms,
             ),
-            latency_ms=latency_ms,
+            sent_to_llm=False,
         )
 
     # Build grounded prompt with pre-formatted 2-decimal money strings and Month Day, Year dates
@@ -322,27 +378,30 @@ async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
     except (asyncio.TimeoutError, httpx.TimeoutException):
         logger.warning("LLM call timed out after 15s for cardholder %s.", cardholder_id)
         latency_ms = int((time.perf_counter() - start) * 1000)
-        return AskResponse(
-            suggested_answer=FALLBACK_ANSWER,
-            status="insufficient_information",
-            citations=[],
-            trace=ReasoningTrace(
-                program_detected=profile.program_name,
-                program_id=profile.program_id,
-                tools_called=all_tool_traces,
-                documents_retrieved=[
-                    RetrievedDocTrace(
-                        chunk_id=c.chunk_id,
-                        program_id=c.program_id,
-                        section_title=c.section_title,
-                        score=score,
-                    )
-                    for c, score in retrieved
-                ],
-                guardrail_triggered="timeout",
-                pii_redacted=pii_redacted,
+        return _finalize(
+            AskResponse(
+                suggested_answer=FALLBACK_ANSWER,
+                status="insufficient_information",
+                citations=[],
+                trace=ReasoningTrace(
+                    program_detected=profile.program_name,
+                    program_id=profile.program_id,
+                    tools_called=all_tool_traces,
+                    documents_retrieved=[
+                        RetrievedDocTrace(
+                            chunk_id=c.chunk_id,
+                            program_id=c.program_id,
+                            section_title=c.section_title,
+                            score=score,
+                        )
+                        for c, score in retrieved
+                    ],
+                    guardrail_triggered="timeout",
+                    pii_redacted=pii_redacted,
+                ),
+                latency_ms=latency_ms,
             ),
-            latency_ms=latency_ms,
+            sent_to_llm=True,
         )
 
     final_answer = raw_answer
@@ -391,10 +450,13 @@ async def handle_ask(cardholder_id: str, question: str) -> AskResponse:
     )
 
     latency_ms = int((time.perf_counter() - start) * 1000)
-    return AskResponse(
-        suggested_answer=final_answer,
-        status=status,
-        citations=policy_citations + account_citations,
-        trace=trace,
-        latency_ms=latency_ms,
+    return _finalize(
+        AskResponse(
+            suggested_answer=final_answer,
+            status=status,
+            citations=policy_citations + account_citations,
+            trace=trace,
+            latency_ms=latency_ms,
+        ),
+        sent_to_llm=True,
     )

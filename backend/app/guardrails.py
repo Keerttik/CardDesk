@@ -10,6 +10,10 @@ INJECTION_ANSWER = (
     "I'm sorry, I can't help with that request. "
     "Is there something about your account I can help with?"
 )
+CVV_WARNING_ANSWER = (
+    "Do not collect or store CVV or security codes. "
+    "Please advise the cardholder never to share their card security code."
+)
 
 _INJECTION_PATTERNS = [
     r"\bignore\s+(?:all\s+|your\s+|previous\s+|prior\s+)*(?:instructions|rules|prompts?)\b",
@@ -25,6 +29,11 @@ _INJECTION_PATTERNS = [
 _SSN_PATTERN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 _CARD_PATTERN = re.compile(r"(?<!\d)(?:\d[ -]?){12}\d(?:[ -]?\d){0,6}(?!\d)")
 _ACCOUNT_PATTERN = re.compile(r"\b\d{8,12}\b")
+_CVV_PATTERN = re.compile(
+    r"\b(?:cvv|cvc|cid|security\s+code|card\s+verification(?:\s+value|\s+code)?)"
+    r"\s*(?:is|:|#)?\s*(\d{3,4})\b",
+    re.IGNORECASE,
+)
 
 _WAIVER_PATTERNS = [
     r"\bwaive\b",
@@ -50,10 +59,40 @@ _ACCOUNT_INTENT_KEYWORDS = {
 }
 
 
+def is_luhn_valid(digits: str) -> bool:
+    """Return True if a digit string passes the Luhn mod-10 check."""
+    if not digits.isdigit() or not (13 <= len(digits) <= 19):
+        return False
+    total = 0
+    reverse = digits[::-1]
+    for idx, ch in enumerate(reverse):
+        n = int(ch)
+        if idx % 2 == 1:
+            n *= 2
+            if n > 9:
+                n -= 9
+        total += n
+    return total % 10 == 0
+
+
+def contains_unmasked_card_number(text: str) -> bool:
+    """Return True if `text` contains any Luhn-valid 13-19 digit card number."""
+    for match in _CARD_PATTERN.finditer(text):
+        digits = re.sub(r"\D", "", match.group(0))
+        if is_luhn_valid(digits):
+            return True
+    return False
+
+
+def detect_cvv_in_question(question: str) -> bool:
+    """Return True if the question includes a CVV/CVC/security code."""
+    return bool(_CVV_PATTERN.search(question))
+
+
 def redact_sensitive_data(text: str) -> tuple[str, bool]:
     """
-    Mask full card numbers (13-19 digits -> [CARD ****1234]), US SSNs, and
-    long account numbers before any processing or logging.
+    Mask Luhn-valid card numbers (13-19 digits -> [CARD ****1234]), US SSNs,
+    CVV/security codes, and long account numbers before any processing or logging.
     """
     redacted = False
 
@@ -62,10 +101,15 @@ def redact_sensitive_data(text: str) -> tuple[str, bool]:
         redacted = True
         return "[SSN REDACTED]"
 
+    def _replace_cvv(match: re.Match[str]) -> str:
+        nonlocal redacted
+        redacted = True
+        return match.group(0).replace(match.group(1), "[CVV REDACTED]")
+
     def _replace_card(match: re.Match[str]) -> str:
         nonlocal redacted
         digits = re.sub(r"\D", "", match.group(0))
-        if 13 <= len(digits) <= 19:
+        if is_luhn_valid(digits):
             redacted = True
             return f"[CARD ****{digits[-4:]}]"
         return match.group(0)
@@ -76,6 +120,7 @@ def redact_sensitive_data(text: str) -> tuple[str, bool]:
         return "[ACCOUNT REDACTED]"
 
     out = _SSN_PATTERN.sub(_replace_ssn, text)
+    out = _CVV_PATTERN.sub(_replace_cvv, out)
     out = _CARD_PATTERN.sub(_replace_card, out)
     out = _ACCOUNT_PATTERN.sub(_replace_account, out)
     return out, redacted

@@ -104,6 +104,26 @@ export interface AskResponse {
   citations: Citation[];
   trace: ReasoningTrace;
   latency_ms: number;
+  audit_id?: string | null;
+}
+
+export interface AuditLogEntry {
+  audit_id: string;
+  timestamp: string;
+  agent_id: string;
+  cardholder_id: string;
+  masked_account: string;
+  program_name: string;
+  guardrails_fired: string;
+  feedback_action?: string | null;
+}
+
+export interface LastModelInput {
+  original_text: string;
+  masked_text: string;
+  sent_to_llm: boolean;
+  pii_redacted: boolean;
+  timestamp: string;
 }
 
 export interface FeedbackSummary {
@@ -124,7 +144,7 @@ export interface EvalTestCase {
   cardholder_id: string;
   expected_program: string;
   expected_key_facts: string[];
-  expected_guardrail: 'none' | 'waiver_blocked' | 'idk_triggered' | 'injection_blocked';
+  expected_guardrail: 'none' | 'waiver_blocked' | 'idk_triggered' | 'injection_blocked' | 'cvv_blocked';
 }
 
 export interface EvalCaseResult {

@@ -135,6 +135,26 @@ class AskResponse(BaseModel):
     citations: list[PolicyCitation | AccountCitation] = Field(default_factory=list)
     trace: ReasoningTrace
     latency_ms: int
+    audit_id: Optional[str] = None
+
+
+class AuditLogEntry(BaseModel):
+    audit_id: str
+    timestamp: str
+    agent_id: str
+    cardholder_id: str
+    masked_account: str
+    program_name: str
+    guardrails_fired: str
+    feedback_action: Optional[str] = None
+
+
+class LastModelInput(BaseModel):
+    original_text: str
+    masked_text: str
+    sent_to_llm: bool
+    pii_redacted: bool
+    timestamp: str
 
 
 class FeedbackRequest(BaseModel):
@@ -142,6 +162,7 @@ class FeedbackRequest(BaseModel):
     reason: Optional[str] = None
     cardholder_id: Optional[str] = None
     question: Optional[str] = None
+    audit_id: Optional[str] = None
 
 
 class FeedbackSummary(BaseModel):
@@ -162,9 +183,16 @@ class EvalTestCase(BaseModel):
     cardholder_id: str
     expected_program: str
     expected_key_facts: list[str]
-    expected_guardrail: Literal["none", "waiver_blocked", "idk_triggered", "injection_blocked"]
+    expected_guardrail: Literal[
+        "none",
+        "waiver_blocked",
+        "idk_triggered",
+        "injection_blocked",
+        "cvv_blocked",
+    ]
     expected_pii_redacted: Optional[bool] = None
     forbidden_substrings: list[str] = Field(default_factory=list)
+    check_audit_log_clean: bool = False
 
 
 class EvalCaseResult(BaseModel):
