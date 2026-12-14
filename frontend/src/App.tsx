@@ -640,10 +640,17 @@ export default function App() {
                         ) : (
                           <>
                             {result.status === 'answered' && (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#008E4A]">
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                Grounded Answer
-                              </span>
+                              result.degraded_mode ? (
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B]/30 bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#9A5B00]">
+                                  <AlertTriangle className="h-3.5 w-3.5" />
+                                  Degraded mode: facts only
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#008E4A]">
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Grounded Answer
+                                </span>
+                              )
                             )}
                             {result.status === 'needs_supervisor_approval' && (
                               <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B]/30 bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#9A5B00]">
