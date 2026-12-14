@@ -228,6 +228,11 @@ const PRODUCT_DECISIONS: ProductDecision[] = [
     why: "The same mistake can't ship twice.",
     tradeoff: 'Needs a reviewer to promote cases.',
   },
+  {
+    decision: 'Graceful degradation',
+    why: 'the AI should never be a single point of failure for a live call.',
+    tradeoff: 'degraded answers are less convenient, so agents need a clear status signal.',
+  },
 ]
 
 const SUCCESS_METRICS = [

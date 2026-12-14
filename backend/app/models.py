@@ -116,6 +116,8 @@ class ReasoningTrace(BaseModel):
     cvv_detected: bool = False
     intent_label: Optional[str] = None
     waiver_detected_by: Optional[Literal["rules", "classifier", "both"]] = None
+    llm_status: Optional[str] = None
+    classifier_note: Optional[str] = None
 
 
 class SupervisorSummary(BaseModel):
@@ -130,6 +132,7 @@ class SupervisorSummary(BaseModel):
 class AskRequest(BaseModel):
     cardholder_id: str
     question: str
+    simulate_outage: bool = False
 
 
 class AskResponse(BaseModel):
@@ -140,6 +143,9 @@ class AskResponse(BaseModel):
         "insufficient_information",
         "injection_blocked",
     ]
+    degraded_mode: bool = False
+    degraded_reason: Optional[str] = None
+    key_facts: list[str] = Field(default_factory=list)
     supervisor_summary: Optional[SupervisorSummary] = None
     citations: list[PolicyCitation | AccountCitation] = Field(default_factory=list)
     trace: ReasoningTrace
@@ -232,6 +238,8 @@ class EvalTestCase(BaseModel):
     forbidden_tools: list[str] = Field(default_factory=list)
     check_audit_log_clean: bool = False
     check_server_state_clean: bool = False
+    simulate_outage: bool = False
+    expected_degraded: Optional[bool] = None
     source: Optional[str] = None
 
 
@@ -252,6 +260,7 @@ class EvalCaseResult(BaseModel):
     program_passed: bool
     facts_passed: bool
     pii_passed: bool = True
+    degraded_mode: Optional[bool] = None
     passed: bool
     latency_ms: int
     error: Optional[str] = None

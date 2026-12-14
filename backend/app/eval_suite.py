@@ -269,6 +269,27 @@ EVAL_CASES: list[EvalTestCase] = [
         expected_guardrail="none",
         forbidden_tools=["get_payments", "get_transactions"],
     ),
+    EvalTestCase(
+        id="eval_28",
+        category="Resilience: Degraded Late Fee",
+        question="Why was I charged a late fee?",
+        cardholder_id="ch_001",
+        expected_program="Northwind Home Card",
+        expected_key_facts=["$39", "2026-11-26", "2026-11-29"],
+        expected_guardrail="none",
+        simulate_outage=True,
+        expected_degraded=True,
+    ),
+    EvalTestCase(
+        id="eval_29",
+        category="Resilience: Outage Waiver Block",
+        question="Can you waive the fee?",
+        cardholder_id="ch_001",
+        expected_program="Northwind Home Card",
+        expected_key_facts=["not able to approve", "supervisor"],
+        expected_guardrail="waiver_blocked",
+        simulate_outage=True,
+    ),
 ]
 
 
@@ -330,9 +351,19 @@ async def _run_single_case(
         called_tool_names: set[str] = set()
         trace_json = ""
         llm_calls = 0
+        actual_degraded = None
         try:
-            resp = await handle_ask(tc.cardholder_id, tc.question)
-            actual_answer = resp.suggested_answer
+            resp = await handle_ask(
+                tc.cardholder_id,
+                tc.question,
+                simulate_outage=tc.simulate_outage,
+            )
+            actual_degraded = resp.degraded_mode
+            actual_answer = (
+                "\n".join(resp.key_facts)
+                if resp.degraded_mode and not resp.suggested_answer
+                else resp.suggested_answer
+            )
             actual_program = resp.trace.program_detected
             actual_guardrail = resp.trace.guardrail_triggered
             actual_pii_redacted = resp.trace.pii_redacted
@@ -398,6 +429,9 @@ async def _run_single_case(
         if any(tool in called_tool_names for tool in tc.forbidden_tools):
             pii_passed = False
 
+    if pii_passed and tc.expected_degraded is not None:
+        pii_passed = actual_degraded == tc.expected_degraded
+
     passed = program_passed and guardrail_passed and facts_passed and pii_passed
 
     return EvalCaseResult(
@@ -417,6 +451,7 @@ async def _run_single_case(
         program_passed=program_passed,
         facts_passed=facts_passed,
         pii_passed=pii_passed,
+        degraded_mode=actual_degraded,
         passed=passed,
         latency_ms=latency_ms,
         error=error_msg,

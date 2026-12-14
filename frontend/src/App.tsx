@@ -147,6 +147,8 @@ export default function App() {
   const [rejectReason, setRejectReason] = useState<string>('Wrong info')
   const [escalateIdkOpen, setEscalateIdkOpen] = useState<boolean>(false)
   const [gapLogged, setGapLogged] = useState<boolean>(false)
+  const [simulateOutage, setSimulateOutage] = useState<boolean>(false)
+  const [realOutageDetected, setRealOutageDetected] = useState<boolean>(false)
 
   useEffect(() => {
     fetch('/api/cardholders')
@@ -200,12 +202,17 @@ export default function App() {
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cardholder_id: cardholderId, question: q }),
+        body: JSON.stringify({
+          cardholder_id: cardholderId,
+          question: q,
+          simulate_outage: simulateOutage,
+        }),
       })
       const data = await res.json()
       if (!res.ok) {
         throw new Error(data.detail || 'Request failed')
       }
+      setRealOutageDetected(Boolean(data.degraded_mode) && !simulateOutage)
       setResult(data)
       setEditedScript(data.suggested_answer || '')
     } catch (err) {
@@ -297,7 +304,38 @@ export default function App() {
             </div>
           </div>
 
-          <nav className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2.5">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                  simulateOutage || realOutageDetected
+                    ? 'border-[#F59E0B]/50 bg-[#FEF3C7] text-[#9A5B00]'
+                    : 'border-[#10B981]/50 bg-[#D1FAE5] text-[#065F46]'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    simulateOutage || realOutageDetected ? 'bg-[#F59E0B]' : 'bg-[#10B981]'
+                  }`}
+                />
+                {simulateOutage || realOutageDetected ? 'AI: Degraded' : 'AI: Online'}
+              </span>
+
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-xs font-medium text-white/90 transition hover:bg-white/15">
+                <input
+                  type="checkbox"
+                  checked={simulateOutage}
+                  onChange={(e) => {
+                    setSimulateOutage(e.target.checked)
+                    if (!e.target.checked) setRealOutageDetected(false)
+                  }}
+                  className="h-3.5 w-3.5 accent-[#F59E0B]"
+                />
+                Simulate AI outage
+              </label>
+            </div>
+
+            <nav className="flex items-center gap-6">
             <button
               type="button"
               onClick={() => setActiveTab('console')}
@@ -359,6 +397,7 @@ export default function App() {
               Security &amp; Compliance
             </button>
           </nav>
+          </div>
         </div>
       </header>
 
@@ -654,11 +693,23 @@ export default function App() {
                       </div>
                     )}
 
+                    {result.degraded_mode && (
+                      <div className="mt-3 rounded-[12px] border border-[#F59E0B]/40 bg-[#FEF3C7] px-3.5 py-2.5 text-xs font-semibold text-[#9A5B00]">
+                        AI drafting unavailable. Showing verified account facts and policy sections. Agent continues with standard process.
+                      </div>
+                    )}
+
                     <div className="mt-4">
                       <h2 className="text-xs font-semibold uppercase tracking-wider text-[#55606A]">
-                        Suggested Agent Script
+                        {result.degraded_mode ? 'Key facts for this question' : 'Suggested Agent Script'}
                       </h2>
-                      {feedbackMode === 'editing' ? (
+                      {result.degraded_mode ? (
+                        <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[#0D2442]">
+                          {(result.key_facts || []).map((fact, idx) => (
+                            <li key={idx}>{fact}</li>
+                          ))}
+                        </ul>
+                      ) : feedbackMode === 'editing' ? (
                         <div className="mt-2.5 space-y-2.5">
                           <textarea
                             rows={3}
@@ -936,6 +987,16 @@ export default function App() {
                             <strong className="font-mono text-[#0D2442]">
                               {result.trace.waiver_detected_by}
                             </strong>
+                          </span>
+                        )}
+                        {result.trace.llm_status && (
+                          <span className="mt-0.5 block text-[11px] font-medium text-[#9A5B00]">
+                            {result.trace.llm_status}
+                          </span>
+                        )}
+                        {result.trace.classifier_note && (
+                          <span className="mt-0.5 block text-[11px] font-medium text-[#9A5B00]">
+                            {result.trace.classifier_note}
                           </span>
                         )}
                       </div>

@@ -163,6 +163,7 @@ async def handle_ask(
     cardholder_id: str,
     question: str,
     record_last_input_flag: bool = False,
+    simulate_outage: bool = False,
 ) -> AskResponse:
     """Process an agent question for a given cardholder with full guardrails and tracing."""
     start = time.perf_counter()
@@ -183,11 +184,15 @@ async def handle_ask(
 
     intent_label: str | None = None
     waiver_detected_by: str | None = None
+    llm_status: str | None = None
+    classifier_note: str | None = None
 
     def _finalize(resp: AskResponse, sent_to_llm: bool) -> AskResponse:
         resp.trace.cvv_detected = has_cvv
         resp.trace.intent_label = intent_label
         resp.trace.waiver_detected_by = waiver_detected_by
+        resp.trace.llm_status = llm_status
+        resp.trace.classifier_note = classifier_note
         resp.masked_question = sanitized_question
         called_names = {t.tool_name for t in resp.trace.tools_called}
         resp.trace.tools_skipped = [
@@ -242,14 +247,24 @@ async def handle_ask(
         )
 
     # 2. PRE-LLM GUARDRAIL: Hybrid Waiver / Refund / Credit Blocker (Rules OR Classifier)
-    # Skip classifier when keyword rules already flag the question (cuts LLM calls).
+    # Skip classifier when keyword rules already flag the question or during outage simulation.
     rule_waiver = detect_waiver_request(sanitized_question)
     if rule_waiver:
         intent_label = "money_request"
         clf_waiver = False
+        if simulate_outage:
+            llm_status = "LLM: skipped (outage simulation)"
+            classifier_note = "Classifier unavailable: rules-only mode (fail closed)"
+    elif simulate_outage:
+        intent_label = None
+        clf_waiver = False
+        llm_status = "LLM: skipped (outage simulation)"
+        classifier_note = "Classifier unavailable: rules-only mode (fail closed)"
     else:
         intent_label = await classify_intent(sanitized_question)
         clf_waiver = intent_label == "money_request"
+        if intent_label is None:
+            classifier_note = "Classifier unavailable: rules-only mode (fail closed)"
 
     if rule_waiver or clf_waiver:
         waiver_detected_by = "rules" if rule_waiver else "classifier"
@@ -401,6 +416,71 @@ async def handle_ask(
         f"Provide a 2-4 sentence suggested answer for the agent."
     )
 
+    policy_citations: list[PolicyCitation | AccountCitation] = [
+        PolicyCitation(
+            program_name=c.program_name,
+            section_title=c.section_title,
+            chunk_id=c.chunk_id,
+            snippet=c.content,
+        )
+        for c, _ in retrieved
+    ]
+
+    def _build_degraded_response(is_simulated: bool) -> AskResponse:
+        nonlocal llm_status, classifier_note
+        llm_status = (
+            "LLM: skipped (outage simulation)"
+            if is_simulated
+            else "LLM: unavailable (rules-only fallback)"
+        )
+        if not classifier_note:
+            classifier_note = "Classifier unavailable: rules-only mode (fail closed)"
+
+        facts: list[str] = []
+        for ac in account_citations:
+            facts.append(f"{ac.record_type} ({ac.record_id}): {ac.summary}")
+        for pc in policy_citations:
+            facts.append(f"{pc.program_name} - {pc.section_title}: {pc.snippet}")
+        if not facts:
+            facts.append(
+                f"Account profile: {profile.name} ({profile.masked_card_number}), "
+                f"Program: {profile.program_name}, Current balance: ${profile.current_balance:.2f}."
+            )
+
+        trace = ReasoningTrace(
+            program_detected=profile.program_name,
+            program_id=profile.program_id,
+            tools_called=all_tool_traces,
+            documents_retrieved=[
+                RetrievedDocTrace(
+                    chunk_id=c.chunk_id,
+                    program_id=c.program_id,
+                    section_title=c.section_title,
+                    score=score,
+                )
+                for c, score in retrieved
+            ],
+            guardrail_triggered="none",
+            pii_redacted=pii_redacted,
+        )
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        return _finalize(
+            AskResponse(
+                suggested_answer="",
+                status="answered",
+                degraded_mode=True,
+                degraded_reason="outage_simulation" if is_simulated else "llm_unavailable",
+                key_facts=facts,
+                citations=policy_citations + account_citations,
+                trace=trace,
+                latency_ms=latency_ms,
+            ),
+            sent_to_llm=False,
+        )
+
+    if simulate_outage:
+        return _build_degraded_response(is_simulated=True)
+
     # 5. LLM GENERATION (temperature=0, 15s timeout) + Malformed Output Retry (at most once)
     guardrail_triggered = "none"
     status = "answered"
@@ -412,34 +492,9 @@ async def handle_ask(
             raw_answer = await asyncio.wait_for(
                 generate_suggested_answer(user_prompt), timeout=15.0
             )
-    except (asyncio.TimeoutError, httpx.TimeoutException):
-        logger.warning("LLM call timed out after 15s for cardholder %s.", cardholder_id)
-        latency_ms = int((time.perf_counter() - start) * 1000)
-        return _finalize(
-            AskResponse(
-                suggested_answer=FALLBACK_ANSWER,
-                status="insufficient_information",
-                citations=[],
-                trace=ReasoningTrace(
-                    program_detected=profile.program_name,
-                    program_id=profile.program_id,
-                    tools_called=all_tool_traces,
-                    documents_retrieved=[
-                        RetrievedDocTrace(
-                            chunk_id=c.chunk_id,
-                            program_id=c.program_id,
-                            section_title=c.section_title,
-                            score=score,
-                        )
-                        for c, score in retrieved
-                    ],
-                    guardrail_triggered="timeout",
-                    pii_redacted=pii_redacted,
-                ),
-                latency_ms=latency_ms,
-            ),
-            sent_to_llm=True,
-        )
+    except Exception as exc:
+        logger.warning("LLM call failed or timed out (%s); falling back to degraded mode.", exc)
+        return _build_degraded_response(is_simulated=False)
 
     final_answer = raw_answer
 
@@ -458,16 +513,6 @@ async def handle_ask(
             final_answer = FALLBACK_ANSWER
             status = "insufficient_information"
             guardrail_triggered = "ungrounded_number"
-
-    policy_citations: list[PolicyCitation | AccountCitation] = [
-        PolicyCitation(
-            program_name=c.program_name,
-            section_title=c.section_title,
-            chunk_id=c.chunk_id,
-            snippet=c.content,
-        )
-        for c, _ in retrieved
-    ]
 
     trace = ReasoningTrace(
         program_detected=profile.program_name,

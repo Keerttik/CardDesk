@@ -91,6 +91,8 @@ export interface ReasoningTrace {
   cvv_detected?: boolean;
   intent_label?: string | null;
   waiver_detected_by?: 'rules' | 'classifier' | 'both' | null;
+  llm_status?: string | null;
+  classifier_note?: string | null;
 }
 
 export interface SupervisorSummary {
@@ -110,6 +112,9 @@ export interface AskResponse {
     | 'insufficient_information'
     | 'injection_blocked';
   supervisor_summary?: SupervisorSummary | null;
+  degraded_mode?: boolean;
+  degraded_reason?: string | null;
+  key_facts?: string[];
   citations: Citation[];
   trace: ReasoningTrace;
   latency_ms: number;

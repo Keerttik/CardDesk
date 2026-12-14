@@ -113,6 +113,7 @@ async def ask_copilot(request: AskRequest, http_request: Request):
             request.cardholder_id,
             request.question,
             record_last_input_flag=True,
+            simulate_outage=request.simulate_outage,
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
