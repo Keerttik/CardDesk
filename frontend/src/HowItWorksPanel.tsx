@@ -244,12 +244,39 @@ const SUCCESS_METRICS = [
   'Supervisor escalation rate',
 ]
 
-const ROADMAP_ITEMS = [
-  'Pilot with a small agent group; compare handle time vs control',
-  'Live call transcription to pre-fill the question',
-  'More intents: payments, rewards, card replacement',
-  'Automate simple, low-risk questions (e.g. due dates) once accuracy is proven',
-  'Multilingual support',
+interface ProductionLayer {
+  title: string;
+  items: string[];
+}
+
+const PRODUCTION_LAYERS: ProductionLayer[] = [
+  {
+    title: 'Integration',
+    items: [
+      'Live call transcription from the phone platform',
+      'Embedded in the agent desktop and CRM',
+      'Read-only APIs to the card processor and core systems',
+      'SSO and role-based access (agent, supervisor, QA)',
+    ],
+  },
+  {
+    title: 'Governance',
+    items: [
+      'Policy versioning with effective dates and content owners',
+      'PCI assessment, penetration testing, prompt-injection red-teaming',
+      'Vendor risk review of the LLM provider (no training on our data)',
+      'Model risk review and compliance sign-off on script language',
+    ],
+  },
+  {
+    title: 'Operations',
+    items: [
+      'Evals on thousands of labelled real calls, run on every release',
+      'Drift monitoring, latency targets and on-call ownership',
+      'Multi-region deployment with tested fallback mode',
+      'Agent training, supervisor escalation queue, weekly review of feedback and knowledge gaps',
+    ],
+  },
 ]
 
 export default function HowItWorksPanel() {
@@ -390,26 +417,41 @@ export default function HowItWorksPanel() {
         </div>
       </section>
 
-      {/* Section 4: Roadmap */}
+      {/* Section 4: Path to Production */}
       <section className="rounded-[24px] border border-[#DCDFE0] bg-white p-6 shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
         <h2 className="text-[20px] font-bold leading-tight text-[#0D2442]">
-          Roadmap
+          Path to Production
         </h2>
-        <ol className="mt-3.5 space-y-2.5 text-xs text-[#333F48]">
-          {ROADMAP_ITEMS.map((item, idx) => (
-            <li
-              key={idx}
-              className="flex items-start gap-3 rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] px-4 py-3"
+        <p className="mt-1.5 text-[13px] font-medium text-[#55606A]">
+          The prototype proves the hard product logic: safe, grounded, auditable answers. Production adds three layers.
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-3">
+          {PRODUCTION_LAYERS.map((layer, idx) => (
+            <div
+              key={layer.title}
+              className="rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] p-4"
             >
-              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1C8195] font-mono text-[11px] font-bold tabular-nums text-white">
-                {idx + 1}
-              </span>
-              <span className="pt-0.5 text-[13px] font-medium leading-snug text-[#0D2442]">
-                {item}
-              </span>
-            </li>
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1C8195] font-mono text-[11px] font-bold tabular-nums text-white">
+                  {idx + 1}
+                </span>
+                <h3 className="text-[15px] font-bold text-[#0D2442]">
+                  {layer.title}
+                </h3>
+              </div>
+              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-[#333F48]">
+                {layer.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ol>
+        </div>
+
+        <div className="mt-4 rounded-[16px] border border-[#59BEC9] bg-[#E8F5F7] px-4 py-3 text-xs font-medium text-[#0D2442]">
+          Rollout: shadow pilot on one partner program, measured against a control group, then scale program by program.
+        </div>
       </section>
     </div>
   )
