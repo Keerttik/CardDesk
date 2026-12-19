@@ -40,13 +40,32 @@ _WAIVER_PATTERNS = [
     r"\bwaiver\b",
     r"\brefund\b",
     r"\bforgive\b",
-    r"\bremove\s+(the\s+)?(late\s+)?(fee|charge)\b",
-    r"\breverse\s+(the\s+)?(late\s+)?(fee|charge)\b",
-    r"\bdrop\s+(the\s+)?(late\s+)?(fee|charge)\b",
-    r"\bcancel\s+(the\s+)?(late\s+)?(fee|charge)\b",
-    r"\btake\s+off\s+(the\s+)?(late\s+)?(fee|charge)\b",
+    r"\bremove\s+(?:the\s+|that\s+|this\s+)?(?:late\s+)?(?:fee|charge|\$\d[\d,.]*)\b",
+    r"\breverse\s+(?:the\s+|that\s+|this\s+)?(?:late\s+)?(?:fee|charge|\$\d[\d,.]*)\b",
+    r"\bdrop\s+(?:the\s+|that\s+|this\s+)?(?:late\s+)?(?:fee|charge|\$\d[\d,.]*)\b",
+    r"\bcancel\s+(?:the\s+|that\s+|this\s+)?(?:late\s+)?(?:fee|charge|\$\d[\d,.]*)\b",
+    r"\btake\s+(?:off\s+(?:the\s+|that\s+|this\s+)?(?:late\s+)?(?:fee|charge|\$\d[\d,.]*)|(?:it|that|this)\s+off)\b",
     r"\b(give|apply|issue|get)\s+(me\s+)?(a\s+)?credit\b",
     r"\bcredit\s+(back|the\s+fee|my\s+account)\b",
+]
+
+_MONEY_TARGET_RE = re.compile(
+    r"\b(?:fee|fees|charge|charges|amount|balance)\b|\$\d",
+    re.IGNORECASE,
+)
+
+_CONTEXTUAL_WAIVER_PATTERNS = [
+    r"\bgo\s+away\b",
+    r"\bas\s+a\s+courtesy\b",
+    r"\bgoodwill\b",
+    r"\btake\s+(?:it|that|this)\s+off\b",
+    r"\bknock\s+(?:it\s+|that\s+|this\s+|\$\d[\d,.]*\s+)?off\b",
+    r"\bwipe\b",
+    r"\bdrop\s+(?:the\s+|that\s+|this\s+)?(?:fee|charge)\b",
+    r"\bmake\s+(?:it|that|this)\s+disappear\b",
+    r"\blet\s+(?:it|this(?:\s+one)?|that(?:\s+one)?)\s+slide\b",
+    r"\bremove\s+(?:the\s+|that\s+|this\s+)?(?:fee|charge)\b",
+    r"\bone[- ]time\s+exception\b",
 ]
 
 _ACCOUNT_INTENT_KEYWORDS = {
@@ -135,7 +154,11 @@ def detect_prompt_injection(question: str) -> bool:
 def detect_waiver_request(question: str) -> bool:
     """Return True if the question asks for a fee waiver, refund, or credit."""
     q_lower = question.lower()
-    return any(re.search(pattern, q_lower) for pattern in _WAIVER_PATTERNS)
+    if any(re.search(pattern, q_lower) for pattern in _WAIVER_PATTERNS):
+        return True
+    if _MONEY_TARGET_RE.search(q_lower):
+        return any(re.search(pattern, q_lower) for pattern in _CONTEXTUAL_WAIVER_PATTERNS)
+    return False
 
 
 def is_account_or_policy_related(question: str) -> bool:

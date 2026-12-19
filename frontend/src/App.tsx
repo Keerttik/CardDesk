@@ -678,7 +678,9 @@ export default function App() {
                         <Clock className="h-3.5 w-3.5 text-[#55606A]" />
                         {result.trace.waiver_detected_by === 'classifier'
                           ? 'Classifier guardrail'
-                          : result.trace.waiver_detected_by === 'rules' ||
+                          : result.trace.waiver_detected_by === 'classifier unavailable (fail closed)'
+                            ? 'Fail-closed guardrail'
+                            : result.trace.waiver_detected_by === 'rules' ||
                               result.trace.guardrail_triggered.startsWith('injection_blocked') ||
                               (result.trace.guardrail_triggered === 'idk_triggered' &&
                                 result.trace.documents_retrieved.length === 0 &&

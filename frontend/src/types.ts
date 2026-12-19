@@ -90,7 +90,7 @@ export interface ReasoningTrace {
   pii_redacted: boolean;
   cvv_detected?: boolean;
   intent_label?: string | null;
-  waiver_detected_by?: 'rules' | 'classifier' | 'both' | null;
+  waiver_detected_by?: 'rules' | 'classifier' | 'both' | 'classifier unavailable (fail closed)' | null;
   llm_status?: string | null;
   classifier_note?: string | null;
 }
@@ -190,6 +190,36 @@ export interface EvalCaseResult {
   error?: string | null;
 }
 
+export interface EvalRunRecord {
+  run_id: number;
+  timestamp: string;
+  total: number;
+  passed: number;
+  pass_rate: number;
+  category_rates: {
+    key_fact_accuracy?: number | null;
+    program_isolation?: number | null;
+    guardrails?: number | null;
+    not_covered?: number | null;
+  };
+  per_test: Record<string, boolean>;
+  avg_latency_ms: number;
+  model_name: string;
+  prompt_version: string;
+  policy_hash: string;
+  changes_from_prev: string[];
+}
+
+export interface ProductionSignals {
+  console: {
+    total_calls: number;
+    guardrail_triggers: number;
+    guardrail_trigger_rate_pct: number | null;
+    not_covered_count: number;
+    not_covered_rate_pct: number | null;
+  };
+}
+
 export interface EvalRunResponse {
   total: number;
   passed: number;
@@ -198,6 +228,7 @@ export interface EvalRunResponse {
   guardrail_pass_count: number;
   guardrail_pass_rate_pct: number;
   results: EvalCaseResult[];
+  regressed_ids?: string[];
 }
 
 export interface CandidateEvalCase {

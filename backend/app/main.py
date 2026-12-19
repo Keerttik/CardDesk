@@ -11,11 +11,13 @@ from fastapi.staticfiles import StaticFiles
 from app import tools
 from app.audit import (
     clear_compliance_state,
+    get_all_audit_entries,
     get_last_model_input,
     get_recent_audit_entries,
     update_audit_feedback,
 )
 from app.copilot import handle_ask
+from app.drift import get_eval_history
 from app.eval_suite import (
     get_all_eval_cases,
     iter_eval_stream,
@@ -124,6 +126,36 @@ async def ask_copilot(request: AskRequest, http_request: Request):
 @app.get("/api/eval/cases")
 async def get_eval_cases():
     return {"cases": [c.model_dump() for c in get_all_eval_cases()]}
+
+
+@app.get("/api/eval/history")
+async def eval_history():
+    runs, regressed_ids = get_eval_history()
+    return {
+        "runs": [r.model_dump() for r in runs],
+        "regressed_ids": regressed_ids,
+    }
+
+
+@app.get("/api/eval/signals")
+async def eval_production_signals():
+    entries = get_all_audit_entries()
+    total_calls = len(entries)
+    guardrail_triggers = sum(1 for e in entries if e.guardrails_fired != "none")
+    not_covered_count = sum(1 for e in entries if "idk_triggered" in e.guardrails_fired)
+    return {
+        "console": {
+            "total_calls": total_calls,
+            "guardrail_triggers": guardrail_triggers,
+            "guardrail_trigger_rate_pct": round((guardrail_triggers / total_calls) * 100, 1)
+            if total_calls
+            else None,
+            "not_covered_count": not_covered_count,
+            "not_covered_rate_pct": round((not_covered_count / total_calls) * 100, 1)
+            if total_calls
+            else None,
+        }
+    }
 
 
 @app.post("/api/eval/run", response_model=EvalRunResponse)

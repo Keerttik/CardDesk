@@ -9,10 +9,12 @@ import {
 } from 'lucide-react'
 import type {
   CandidateEvalCase,
+  EvalRunRecord,
   EvalRunResponse,
   EvalTestCase,
   FeedbackSummary,
   KnowledgeGapEntry,
+  ProductionSignals,
 } from './types'
 
 function getProgramTagClass(programName: string): string {
@@ -41,6 +43,27 @@ export default function EvalPanel() {
   const [feedback, setFeedback] = useState<FeedbackSummary | null>(null)
   const [candidates, setCandidates] = useState<CandidateEvalCase[]>([])
   const [gaps, setGaps] = useState<KnowledgeGapEntry[]>([])
+  const [historyRuns, setHistoryRuns] = useState<EvalRunRecord[]>([])
+  const [regressedIds, setRegressedIds] = useState<string[]>([])
+  const [signals, setSignals] = useState<ProductionSignals | null>(null)
+
+  function refreshDriftAndSignals() {
+    fetch('/api/eval/history')
+      .then((res) => res.json())
+      .then((data) => {
+        setHistoryRuns(data.runs || [])
+        setRegressedIds(data.regressed_ids || [])
+      })
+      .catch(() => {})
+    fetch('/api/eval/signals')
+      .then((res) => res.json())
+      .then((data) => setSignals(data))
+      .catch(() => {})
+    fetch('/api/feedback/summary')
+      .then((res) => res.json())
+      .then((data) => setFeedback(data))
+      .catch(() => {})
+  }
 
   function refreshCasesAndQueue() {
     fetch('/api/eval/cases')
@@ -59,10 +82,7 @@ export default function EvalPanel() {
 
   useEffect(() => {
     refreshCasesAndQueue()
-    fetch('/api/feedback/summary')
-      .then((res) => res.json())
-      .then((data) => setFeedback(data))
-      .catch(() => {})
+    refreshDriftAndSignals()
   }, [])
 
   async function handlePromote(candidateId: string) {
@@ -101,8 +121,12 @@ export default function EvalPanel() {
     es.addEventListener('done', (ev) => {
       const summary: EvalRunResponse = JSON.parse((ev as MessageEvent).data)
       setReport(summary)
+      if (summary.regressed_ids) {
+        setRegressedIds(summary.regressed_ids)
+      }
       setRunning(false)
       es.close()
+      refreshDriftAndSignals()
     })
     es.onerror = () => {
       setError('Eval stream connection interrupted.')
@@ -351,6 +375,251 @@ export default function EvalPanel() {
         )}
       </div>
 
+      {/* Production Signals */}
+      <div className="rounded-[24px] border border-[#DCDFE0] bg-white p-5 shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#55606A]">
+          Production Signals (Live Session)
+        </h3>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] p-3.5 text-xs">
+            <span className="block font-medium text-[#55606A]">Agent Feedback Trend</span>
+            {feedback && feedback.total > 0 ? (
+              <div className="mt-1.5 flex flex-wrap gap-3 font-medium tabular-nums">
+                <span className="text-[#008E4A]">
+                  Accept: <strong>{feedback.acceptance_rate_pct}%</strong>
+                </span>
+                <span className="text-[#0D2442]">
+                  Edit: <strong>{feedback.edit_rate_pct}%</strong>
+                </span>
+                <span className="text-[#B91C1C]">
+                  Reject: <strong>{feedback.rejection_rate_pct}%</strong>
+                </span>
+              </div>
+            ) : (
+              <span className="mt-1 block font-semibold text-[#55606A]">No data yet</span>
+            )}
+          </div>
+
+          <div className="rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] p-3.5 text-xs">
+            <span className="block font-medium text-[#55606A]">Guardrail Trigger Rate</span>
+            {signals && signals.console.total_calls > 0 && signals.console.guardrail_trigger_rate_pct !== null ? (
+              <div className="mt-1 font-bold tabular-nums text-[#0D2442]">
+                {signals.console.guardrail_trigger_rate_pct}%{' '}
+                <span className="font-normal text-[#55606A]">
+                  ({signals.console.guardrail_triggers} of {signals.console.total_calls} calls)
+                </span>
+              </div>
+            ) : (
+              <span className="mt-1 block font-semibold text-[#55606A]">No data yet</span>
+            )}
+          </div>
+
+          <div className="rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] p-3.5 text-xs">
+            <span className="block font-medium text-[#55606A]">&ldquo;Not Covered&rdquo; Rate</span>
+            {signals && signals.console.total_calls > 0 && signals.console.not_covered_rate_pct !== null ? (
+              <div className="mt-1 font-bold tabular-nums text-[#0D2442]">
+                {signals.console.not_covered_rate_pct}%{' '}
+                <span className="font-normal text-[#55606A]">
+                  ({signals.console.not_covered_count} of {signals.console.total_calls} calls)
+                </span>
+              </div>
+            ) : (
+              <span className="mt-1 block font-semibold text-[#55606A]">No data yet</span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Drift Over Time Section */}
+      <div className="rounded-[24px] border border-[#DCDFE0] bg-white p-6 shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-[18px] font-bold text-[#0D2442]">
+              Drift over time
+            </h3>
+            <p className="mt-0.5 text-xs font-medium text-[#55606A]">
+              Pass rate across recorded runs, broken down by category and version.
+            </p>
+          </div>
+          <span className="text-xs font-medium tabular-nums text-[#55606A]">
+            {historyRuns.length} {historyRuns.length === 1 ? 'run' : 'runs'} recorded
+          </span>
+        </div>
+
+        {historyRuns.length === 0 ? (
+          <p className="mt-4 text-xs text-[#55606A]">
+            No runs recorded yet. Run the suite to establish a baseline.
+          </p>
+        ) : historyRuns.length === 1 ? (
+          <div className="mt-4 rounded-[16px] border border-[#59BEC9] bg-[#E8F5F7] px-4 py-3 text-xs font-medium text-[#0D2442]">
+            Run the suite again to start tracking drift
+          </div>
+        ) : (
+          <div className="mt-4">
+            {(() => {
+              const chartW = 680
+              const chartH = 180
+              const padL = 36
+              const padR = 16
+              const padT = 14
+              const padB = 26
+              const plotW = chartW - padL - padR
+              const plotH = chartH - padT - padB
+              const n = historyRuns.length
+              const xAt = (idx: number) =>
+                n === 1 ? padL + plotW / 2 : padL + (idx / (n - 1)) * plotW
+              const yAt = (pct: number) =>
+                padT + plotH - (Math.max(0, Math.min(100, pct)) / 100) * plotH
+
+              const series: {
+                key: string
+                label: string
+                color: string
+                width: number
+                getVal: (r: EvalRunRecord) => number | null | undefined
+              }[] = [
+                { key: 'overall', label: 'Overall pass rate', color: '#0D2442', width: 2.5, getVal: (r) => r.pass_rate },
+                { key: 'facts', label: 'Key-fact accuracy', color: '#1C8195', width: 1.75, getVal: (r) => r.category_rates.key_fact_accuracy },
+                { key: 'program', label: 'Program isolation', color: '#008E4A', width: 1.75, getVal: (r) => r.category_rates.program_isolation },
+                { key: 'guardrails', label: 'Guardrails', color: '#F59E0B', width: 1.75, getVal: (r) => r.category_rates.guardrails },
+                { key: 'not_covered', label: 'Not covered', color: '#7E22CE', width: 1.75, getVal: (r) => r.category_rates.not_covered },
+              ]
+
+              return (
+                <>
+                  <div className="overflow-x-auto">
+                    <svg viewBox={`0 0 ${chartW} ${chartH}`} className="h-44 w-full min-w-[460px]">
+                      {[0, 50, 100].map((tick) => (
+                        <g key={tick}>
+                          <line
+                            x1={padL}
+                            y1={yAt(tick)}
+                            x2={chartW - padR}
+                            y2={yAt(tick)}
+                            stroke="#DCDFE0"
+                            strokeDasharray={tick === 0 ? undefined : '3 3'}
+                          />
+                          <text
+                            x={padL - 6}
+                            y={yAt(tick) + 4}
+                            textAnchor="end"
+                            fontSize="10"
+                            fill="#55606A"
+                          >
+                            {tick}%
+                          </text>
+                        </g>
+                      ))}
+
+                      {series.map((s) => {
+                        const pts = historyRuns
+                          .map((r, idx) => {
+                            const v = s.getVal(r)
+                            return typeof v === 'number' ? { x: xAt(idx), y: yAt(v), v } : null
+                          })
+                          .filter((p): p is { x: number; y: number; v: number } => p !== null)
+                        if (pts.length === 0) return null
+                        const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+                        return (
+                          <g key={s.key}>
+                            <path d={d} fill="none" stroke={s.color} strokeWidth={s.width} />
+                            {pts.map((p, i) => (
+                              <circle key={i} cx={p.x} cy={p.y} r="3" fill={s.color} />
+                            ))}
+                          </g>
+                        )
+                      })}
+
+                      {historyRuns.map((r, idx) => (
+                        <text
+                          key={r.run_id}
+                          x={xAt(idx)}
+                          y={chartH - 6}
+                          textAnchor="middle"
+                          fontSize="10"
+                          fill="#55606A"
+                        >
+                          #{r.run_id}
+                        </text>
+                      ))}
+                    </svg>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-4 text-[11px] font-medium text-[#333F48]">
+                    {series.map((s) => (
+                      <span key={s.key} className="inline-flex items-center gap-1.5">
+                        <span
+                          className="inline-block h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: s.color }}
+                        />
+                        {s.label}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )
+            })()}
+          </div>
+        )}
+
+        {historyRuns.length >= 2 &&
+          historyRuns[historyRuns.length - 1].changes_from_prev.length > 0 && (
+            <div className="mt-3 rounded-[16px] border border-[#F59E0B]/35 bg-[#FEF3C7] px-4 py-2.5 text-xs text-[#9A5B00]">
+              <strong>What changed:</strong>{' '}
+              {historyRuns[historyRuns.length - 1].changes_from_prev.join(' | ')}
+            </div>
+          )}
+
+        {historyRuns.length > 0 && (
+          <div className="mt-4 overflow-x-auto rounded-[16px] border border-[#DCDFE0]">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="border-b border-[#DCDFE0] bg-[#F4F5F5] text-[11px] font-semibold uppercase tracking-wider text-[#55606A]">
+                <tr>
+                  <th className="px-4 py-2.5">Time</th>
+                  <th className="px-4 py-2.5">Pass Rate</th>
+                  <th className="px-4 py-2.5">Model</th>
+                  <th className="px-4 py-2.5">Prompt</th>
+                  <th className="px-4 py-2.5">Policy Hash</th>
+                  <th className="px-4 py-2.5">Avg Latency</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#DCDFE0]">
+                {[...historyRuns].reverse().slice(0, 8).map((run) => (
+                  <tr key={run.run_id} className="hover:bg-[#F4F5F5]/60">
+                    <td className="px-4 py-2.5 font-mono text-[11px] tabular-nums text-[#55606A]">
+                      {run.timestamp}
+                      {run.changes_from_prev.length > 0 && (
+                        <div className="mt-0.5 font-sans text-[11px] font-medium text-[#9A5B00]">
+                          What changed: {run.changes_from_prev.join(' | ')}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 font-bold tabular-nums text-[#0D2442]">
+                      {run.pass_rate}% ({run.passed}/{run.total})
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-[11px] text-[#333F48]">
+                      {run.model_name}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-[11px] text-[#333F48]">
+                      {run.prompt_version}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-[11px] text-[#333F48]">
+                      {run.policy_hash}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-[11px] tabular-nums text-[#55606A]">
+                      {Math.round(run.avg_latency_ms)}ms
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <p className="mt-3 text-[11px] text-[#55606A]">
+          Run history resets on redeploy in this prototype.
+        </p>
+      </div>
+
       {/* Results / Test Cases Table */}
       <div className="overflow-hidden rounded-[24px] border border-[#DCDFE0] bg-white shadow-[0_8px_20px_rgba(0,0,0,0.08)]">
         <div className="overflow-x-auto">
@@ -387,7 +656,14 @@ export default function EvalPanel() {
                         )}
                       </td>
                       <td className="px-4 py-3.5">
-                        <div className="font-mono font-bold text-[#0D2442]">{row.id}</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-bold text-[#0D2442]">{row.id}</span>
+                          {isResult && !row.passed && regressedIds.includes(row.id) && (
+                            <span className="inline-block rounded-full border border-[#EF4444]/40 bg-[#FEE2E2] px-2 py-0.5 text-[10px] font-bold text-[#B91C1C]">
+                              Regression
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11px] font-medium text-[#55606A]">{row.category}</div>
                         {row.source && (
                           <span className="mt-1 inline-block rounded-full border border-[#59BEC9] bg-[#E8F5F7] px-2 py-0.5 text-[10px] font-bold text-[#1C8195]">

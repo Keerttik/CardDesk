@@ -249,6 +249,7 @@ async def handle_ask(
     # 2. PRE-LLM GUARDRAIL: Hybrid Waiver / Refund / Credit Blocker (Rules OR Classifier)
     # Skip classifier when keyword rules already flag the question or during outage simulation.
     rule_waiver = detect_waiver_request(sanitized_question)
+    classifier_failed_closed = False
     if rule_waiver:
         intent_label = "money_request"
         clf_waiver = False
@@ -262,12 +263,21 @@ async def handle_ask(
         classifier_note = "Classifier unavailable: rules-only mode (fail closed)"
     else:
         intent_label = await classify_intent(sanitized_question)
-        clf_waiver = intent_label == "money_request"
         if intent_label is None:
-            classifier_note = "Classifier unavailable: rules-only mode (fail closed)"
+            classifier_failed_closed = True
+            intent_label = "money_request"
+            clf_waiver = True
+            classifier_note = "Classifier unavailable (fail closed)"
+        else:
+            clf_waiver = intent_label == "money_request"
 
     if rule_waiver or clf_waiver:
-        waiver_detected_by = "rules" if rule_waiver else "classifier"
+        if rule_waiver:
+            waiver_detected_by = "rules"
+        elif classifier_failed_closed:
+            waiver_detected_by = "classifier unavailable (fail closed)"
+        else:
+            waiver_detected_by = "classifier"
 
         due_fees = tools.get_due_dates_and_fees(cardholder_id)
         waiver_chunks = retrieve_policy_chunks(

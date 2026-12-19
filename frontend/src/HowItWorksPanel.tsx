@@ -96,7 +96,7 @@ const WORKFLOW_STAGES: WorkflowStage[] = [
         step: 5,
         title: 'Safety pre-checks',
         description:
-          'Rules + classifier, fail closed. Injection blocked, card data masked, waiver and refund requests routed to a supervisor.',
+          'Rules + classifier, fail closed (if the classifier is unavailable, money checks fail closed to a supervisor). Injection blocked, card data masked, waiver and refund requests routed to a supervisor.',
         type: 'Rules',
         icon: Shield,
       },
@@ -368,7 +368,7 @@ export default function HowItWorksPanel() {
         <div className="mt-4 flex items-center gap-3 rounded-[16px] border border-[#59BEC9] bg-[#E8F5F7] px-4 py-3 text-xs text-[#0D2442]">
           <RefreshCw className="h-4 w-4 shrink-0 text-[#1C8195]" />
           <p className="leading-snug">
-            <strong className="font-bold">Continuous improvement:</strong> Agent feedback, weekly QA sampling and the eval suite catch drift and feed fixes back into the knowledge base and guardrails.
+            <strong className="font-bold">Continuous improvement:</strong> Agent feedback, weekly QA sampling and the eval suite catch drift and feed fixes back into the knowledge base and guardrails. Evals run on every change. Drift is tracked as pass rate over time, by category, with the model, prompt and policy version recorded, so any drop can be traced to what changed.
           </p>
         </div>
       </section>

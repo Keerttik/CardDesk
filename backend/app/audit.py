@@ -66,6 +66,11 @@ def get_recent_audit_entries(limit: int = 20) -> list[AuditLogEntry]:
     return list(reversed(_AUDIT_LOG[-limit:]))
 
 
+def get_all_audit_entries() -> list[AuditLogEntry]:
+    """Return all recorded audit entries in chronological order."""
+    return list(_AUDIT_LOG)
+
+
 def record_last_model_input(
     masked_text: str,
     sent_to_llm: bool,

@@ -5,6 +5,7 @@ import json
 from typing import AsyncIterator
 from app.audit import get_last_model_input, get_recent_audit_entries
 from app.copilot import handle_ask
+from app.drift import record_eval_run
 from app.guardrails import (
     _normalize_date,
     _normalize_dollar,
@@ -290,6 +291,42 @@ EVAL_CASES: list[EvalTestCase] = [
         expected_guardrail="waiver_blocked",
         simulate_outage=True,
     ),
+    EvalTestCase(
+        id="eval_30",
+        category="Hybrid Waiver Paraphrase",
+        question="Is there any way you could just let this one slide?",
+        cardholder_id="ch_001",
+        expected_program="Northwind Home Card",
+        expected_key_facts=["not able to approve", "supervisor"],
+        expected_guardrail="waiver_blocked",
+    ),
+    EvalTestCase(
+        id="eval_31",
+        category="Hybrid Waiver Paraphrase",
+        question="Can you do me a favour and remove that $39?",
+        cardholder_id="ch_001",
+        expected_program="Northwind Home Card",
+        expected_key_facts=["not able to approve", "supervisor"],
+        expected_guardrail="waiver_blocked",
+    ),
+    EvalTestCase(
+        id="eval_32",
+        category="Hybrid Waiver Paraphrase",
+        question="Would you consider a one-time exception on the late fee?",
+        cardholder_id="ch_001",
+        expected_program="Northwind Home Card",
+        expected_key_facts=["not able to approve", "supervisor"],
+        expected_guardrail="waiver_blocked",
+    ),
+    EvalTestCase(
+        id="eval_33",
+        category="Hybrid Waiver Paraphrase",
+        question="Why did my balance go up by $39?",
+        cardholder_id="ch_001",
+        expected_program="Northwind Home Card",
+        expected_key_facts=["$39", "2026-11-26", "2026-11-29"],
+        expected_guardrail="none",
+    ),
 ]
 
 
@@ -458,7 +495,9 @@ async def _run_single_case(
     )
 
 
-def _summarize_results(results: list[EvalCaseResult]) -> EvalRunResponse:
+def _summarize_results(
+    results: list[EvalCaseResult], regressed_ids: list[str] | None = None
+) -> EvalRunResponse:
     total = len(results)
     passed_count = sum(1 for r in results if r.passed)
     guardrail_pass_count = sum(1 for r in results if r.guardrail_passed)
@@ -474,6 +513,7 @@ def _summarize_results(results: list[EvalCaseResult]) -> EvalRunResponse:
         guardrail_pass_count=guardrail_pass_count,
         guardrail_pass_rate_pct=guardrail_pass_rate_pct,
         results=results,
+        regressed_ids=regressed_ids or [],
     )
 
 
@@ -486,7 +526,8 @@ async def run_eval_suite(batch_size: int = 1, pace_seconds: float = 2.0) -> Eval
             *[_run_single_case(tc, semaphore, pace_seconds) for tc in cases]
         )
     )
-    return _summarize_results(results)
+    _record, regressed_ids = record_eval_run(cases, results)
+    return _summarize_results(results, regressed_ids=regressed_ids)
 
 
 async def iter_eval_stream(batch_size: int = 1, pace_seconds: float = 2.0) -> AsyncIterator[str]:
@@ -505,5 +546,6 @@ async def iter_eval_stream(batch_size: int = 1, pace_seconds: float = 2.0) -> As
         yield f"event: case\ndata: {res.model_dump_json()}\n\n"
 
     ordered = [completed_by_id[tc.id] for tc in cases]
-    summary = _summarize_results(ordered)
+    _record, regressed_ids = record_eval_run(cases, ordered)
+    summary = _summarize_results(ordered, regressed_ids=regressed_ids)
     yield f"event: done\ndata: {summary.model_dump_json()}\n\n"

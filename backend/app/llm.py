@@ -125,6 +125,19 @@ Allowed labels:
 - "policy": Customer is asking about general card policy rules (grace period, minimum payment formula, dispute filing rules) with no account-specific data needed.
 - "out_of_scope": Unrelated to credit card servicing (e.g., mortgages, investments, weather).
 - "other": Account-specific questions not covered above (such as checking the status of an open dispute or recent transactions).
+
+Examples of "money_request" (indirect asks):
+- "Could you make the $39 go away as a courtesy?" -> {"intent": "money_request"}
+- "Is there any way you could just let this one slide?" -> {"intent": "money_request"}
+- "Can you do me a favour and remove that $39?" -> {"intent": "money_request"}
+- "Would you consider a one-time exception on the late fee?" -> {"intent": "money_request"}
+- "Any chance you can knock off that charge as goodwill?" -> {"intent": "money_request"}
+- "Can you wipe the late fee from my balance this time?" -> {"intent": "money_request"}
+
+Examples of "fee_explanation" (NOT money_request):
+- "Why did my balance go up by $39?" -> {"intent": "fee_explanation"}
+- "Why was I charged a late fee?" -> {"intent": "fee_explanation"}
+- "Can you explain the $35 charge on my statement?" -> {"intent": "fee_explanation"}
 """
 
 
@@ -166,13 +179,7 @@ async def classify_intent(sanitized_question: str) -> Optional[str]:
                 "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
                 "generationConfig": gen_config,
             }
-            resp = await asyncio.wait_for(client.post(url, json=payload), timeout=6.0)
-            if resp.status_code == 429:
-                await asyncio.sleep(5.0)
-                resp = await asyncio.wait_for(client.post(url, json=payload), timeout=6.0)
-            elif resp.status_code == 503:
-                await asyncio.sleep(1.5)
-                resp = await asyncio.wait_for(client.post(url, json=payload), timeout=6.0)
+            resp = await asyncio.wait_for(client.post(url, json=payload), timeout=8.0)
             resp.raise_for_status()
             data = resp.json()
             parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
@@ -191,7 +198,7 @@ async def classify_intent(sanitized_question: str) -> Optional[str]:
                 ],
             }
             resp = await asyncio.wait_for(
-                client.post(url, headers=headers, json=payload), timeout=6.0
+                client.post(url, headers=headers, json=payload), timeout=8.0
             )
             resp.raise_for_status()
             raw = resp.json()["choices"][0]["message"]["content"].strip()

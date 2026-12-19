@@ -115,7 +115,9 @@ class ReasoningTrace(BaseModel):
     pii_redacted: bool = False
     cvv_detected: bool = False
     intent_label: Optional[str] = None
-    waiver_detected_by: Optional[Literal["rules", "classifier", "both"]] = None
+    waiver_detected_by: Optional[
+        Literal["rules", "classifier", "both", "classifier unavailable (fail closed)"]
+    ] = None
     llm_status: Optional[str] = None
     classifier_note: Optional[str] = None
 
@@ -266,6 +268,21 @@ class EvalCaseResult(BaseModel):
     error: Optional[str] = None
 
 
+class EvalRunRecord(BaseModel):
+    run_id: int
+    timestamp: str
+    total: int
+    passed: int
+    pass_rate: float
+    category_rates: dict[str, Optional[float]]
+    per_test: dict[str, bool]
+    avg_latency_ms: float
+    model_name: str
+    prompt_version: str
+    policy_hash: str
+    changes_from_prev: list[str] = Field(default_factory=list)
+
+
 class EvalRunResponse(BaseModel):
     total: int
     passed: int
@@ -274,3 +291,4 @@ class EvalRunResponse(BaseModel):
     guardrail_pass_count: int
     guardrail_pass_rate_pct: float
     results: list[EvalCaseResult]
+    regressed_ids: list[str] = Field(default_factory=list)
