@@ -139,10 +139,16 @@ async def eval_history():
 
 @app.get("/api/eval/signals")
 async def eval_production_signals():
-    entries = get_all_audit_entries()
+    entries = [e for e in get_all_audit_entries() if e.source == "console"]
     total_calls = len(entries)
     guardrail_triggers = sum(1 for e in entries if e.guardrails_fired != "none")
     not_covered_count = sum(1 for e in entries if "idk_triggered" in e.guardrails_fired)
+    catches_by_layer = {
+        "rules": sum(1 for e in entries if e.catch_layer == "rules"),
+        "classifier": sum(1 for e in entries if e.catch_layer == "classifier"),
+        "fail_closed": sum(1 for e in entries if e.catch_layer == "fail_closed"),
+        "injection_guard": sum(1 for e in entries if e.catch_layer == "injection_guard"),
+    }
     return {
         "console": {
             "total_calls": total_calls,
@@ -154,6 +160,7 @@ async def eval_production_signals():
             "not_covered_rate_pct": round((not_covered_count / total_calls) * 100, 1)
             if total_calls
             else None,
+            "catches_by_layer": catches_by_layer,
         }
     }
 

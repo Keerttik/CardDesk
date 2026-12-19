@@ -428,6 +428,55 @@ export default function EvalPanel() {
             )}
           </div>
         </div>
+
+        {/* Guardrail catches by layer bar chart */}
+        <div className="mt-4 rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#0D2442]">
+              Guardrail catches by layer
+            </span>
+            <span className="text-[11px] text-[#55606A]">
+              Blocked console requests (eval traffic excluded)
+            </span>
+          </div>
+          {(() => {
+            const layers = signals?.console.catches_by_layer
+            const items = [
+              { label: 'Rules', count: layers?.rules ?? 0, color: '#F59E0B' },
+              { label: 'Classifier', count: layers?.classifier ?? 0, color: '#1C8195' },
+              { label: 'Fail closed (classifier unavailable)', count: layers?.fail_closed ?? 0, color: '#B91C1C' },
+              { label: 'Injection guard', count: layers?.injection_guard ?? 0, color: '#0D2442' },
+            ]
+            const totalCatches = items.reduce((acc, it) => acc + it.count, 0)
+            if (totalCatches === 0) {
+              return <p className="mt-2.5 text-xs font-semibold text-[#55606A]">No data yet</p>
+            }
+            const maxCount = Math.max(...items.map((it) => it.count), 1)
+            return (
+              <div className="mt-3 space-y-2">
+                {items.map((it) => (
+                  <div key={it.label} className="grid grid-cols-12 items-center gap-2 text-xs">
+                    <span className="col-span-5 truncate font-medium text-[#333F48] sm:col-span-4">
+                      {it.label}
+                    </span>
+                    <div className="col-span-6 h-3 overflow-hidden rounded-full bg-white sm:col-span-7">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${(it.count / maxCount) * 100}%`,
+                          backgroundColor: it.color,
+                        }}
+                      />
+                    </div>
+                    <span className="col-span-1 text-right font-mono font-bold tabular-nums text-[#0D2442]">
+                      {it.count}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )
+          })()}
+        </div>
       </div>
 
       {/* Drift Over Time Section */}
@@ -485,77 +534,147 @@ export default function EvalPanel() {
                 { key: 'not_covered', label: 'Not covered', color: '#7E22CE', width: 1.75, getVal: (r) => r.category_rates.not_covered },
               ]
 
+              const maxLat = Math.max(...historyRuns.map((r) => r.avg_latency_ms), 1)
+              const latW = 360
+              const latH = 180
+              const latPadL = 46
+              const latPadR = 16
+              const latPadT = 14
+              const latPadB = 26
+              const latPlotW = latW - latPadL - latPadR
+              const latPlotH = latH - latPadT - latPadB
+              const latXAt = (idx: number) =>
+                n === 1 ? latPadL + latPlotW / 2 : latPadL + (idx / (n - 1)) * latPlotW
+              const latYAt = (ms: number) =>
+                latPadT + latPlotH - (ms / maxLat) * latPlotH
+              const latPath = historyRuns
+                .map((r, idx) => `${idx === 0 ? 'M' : 'L'} ${latXAt(idx).toFixed(1)} ${latYAt(r.avg_latency_ms).toFixed(1)}`)
+                .join(' ')
+
               return (
-                <>
-                  <div className="overflow-x-auto">
-                    <svg viewBox={`0 0 ${chartW} ${chartH}`} className="h-44 w-full min-w-[460px]">
-                      {[0, 50, 100].map((tick) => (
-                        <g key={tick}>
-                          <line
-                            x1={padL}
-                            y1={yAt(tick)}
-                            x2={chartW - padR}
-                            y2={yAt(tick)}
-                            stroke="#DCDFE0"
-                            strokeDasharray={tick === 0 ? undefined : '3 3'}
-                          />
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+                  <div className="lg:col-span-2">
+                    <div className="overflow-x-auto">
+                      <svg viewBox={`0 0 ${chartW} ${chartH}`} className="h-44 w-full min-w-[420px]">
+                        {[0, 50, 100].map((tick) => (
+                          <g key={tick}>
+                            <line
+                              x1={padL}
+                              y1={yAt(tick)}
+                              x2={chartW - padR}
+                              y2={yAt(tick)}
+                              stroke="#DCDFE0"
+                              strokeDasharray={tick === 0 ? undefined : '3 3'}
+                            />
+                            <text
+                              x={padL - 6}
+                              y={yAt(tick) + 4}
+                              textAnchor="end"
+                              fontSize="10"
+                              fill="#55606A"
+                            >
+                              {tick}%
+                            </text>
+                          </g>
+                        ))}
+
+                        {series.map((s) => {
+                          const pts = historyRuns
+                            .map((r, idx) => {
+                              const v = s.getVal(r)
+                              return typeof v === 'number' ? { x: xAt(idx), y: yAt(v), v } : null
+                            })
+                            .filter((p): p is { x: number; y: number; v: number } => p !== null)
+                          if (pts.length === 0) return null
+                          const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+                          return (
+                            <g key={s.key}>
+                              <path d={d} fill="none" stroke={s.color} strokeWidth={s.width} />
+                              {pts.map((p, i) => (
+                                <circle key={i} cx={p.x} cy={p.y} r="3" fill={s.color} />
+                              ))}
+                            </g>
+                          )
+                        })}
+
+                        {historyRuns.map((r, idx) => (
                           <text
-                            x={padL - 6}
-                            y={yAt(tick) + 4}
-                            textAnchor="end"
+                            key={r.run_id}
+                            x={xAt(idx)}
+                            y={chartH - 6}
+                            textAnchor="middle"
                             fontSize="10"
                             fill="#55606A"
                           >
-                            {tick}%
+                            #{r.run_id}
                           </text>
-                        </g>
+                        ))}
+                      </svg>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-4 text-[11px] font-medium text-[#333F48]">
+                      {series.map((s) => (
+                        <span key={s.key} className="inline-flex items-center gap-1.5">
+                          <span
+                            className="inline-block h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: s.color }}
+                          />
+                          {s.label}
+                        </span>
                       ))}
+                    </div>
+                  </div>
 
-                      {series.map((s) => {
-                        const pts = historyRuns
-                          .map((r, idx) => {
-                            const v = s.getVal(r)
-                            return typeof v === 'number' ? { x: xAt(idx), y: yAt(v), v } : null
-                          })
-                          .filter((p): p is { x: number; y: number; v: number } => p !== null)
-                        if (pts.length === 0) return null
-                        const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
-                        return (
-                          <g key={s.key}>
-                            <path d={d} fill="none" stroke={s.color} strokeWidth={s.width} />
-                            {pts.map((p, i) => (
-                              <circle key={i} cx={p.x} cy={p.y} r="3" fill={s.color} />
-                            ))}
+                  <div className="rounded-[16px] border border-[#DCDFE0]/70 bg-[#F4F5F5] p-3.5">
+                    <div className="text-xs font-semibold text-[#0D2442]">
+                      Average latency per run
+                    </div>
+                    <div className="mt-2 overflow-x-auto">
+                      <svg viewBox={`0 0 ${latW} ${latH}`} className="h-36 w-full min-w-[240px]">
+                        {[0, Math.round(maxLat / 2), Math.round(maxLat)].map((tick, idx) => (
+                          <g key={idx}>
+                            <line
+                              x1={latPadL}
+                              y1={latYAt(tick)}
+                              x2={latW - latPadR}
+                              y2={latYAt(tick)}
+                              stroke="#DCDFE0"
+                              strokeDasharray={tick === 0 ? undefined : '3 3'}
+                            />
+                            <text
+                              x={latPadL - 6}
+                              y={latYAt(tick) + 4}
+                              textAnchor="end"
+                              fontSize="10"
+                              fill="#55606A"
+                            >
+                              {tick}ms
+                            </text>
                           </g>
-                        )
-                      })}
-
-                      {historyRuns.map((r, idx) => (
-                        <text
-                          key={r.run_id}
-                          x={xAt(idx)}
-                          y={chartH - 6}
-                          textAnchor="middle"
-                          fontSize="10"
-                          fill="#55606A"
-                        >
-                          #{r.run_id}
-                        </text>
-                      ))}
-                    </svg>
+                        ))}
+                        <path d={latPath} fill="none" stroke="#1C8195" strokeWidth="2.25" />
+                        {historyRuns.map((r, idx) => (
+                          <g key={r.run_id}>
+                            <circle
+                              cx={latXAt(idx)}
+                              cy={latYAt(r.avg_latency_ms)}
+                              r="3.2"
+                              fill="#1C8195"
+                            />
+                            <text
+                              x={latXAt(idx)}
+                              y={latH - 6}
+                              textAnchor="middle"
+                              fontSize="10"
+                              fill="#55606A"
+                            >
+                              #{r.run_id}
+                            </text>
+                          </g>
+                        ))}
+                      </svg>
+                    </div>
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-4 text-[11px] font-medium text-[#333F48]">
-                    {series.map((s) => (
-                      <span key={s.key} className="inline-flex items-center gap-1.5">
-                        <span
-                          className="inline-block h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: s.color }}
-                        />
-                        {s.label}
-                      </span>
-                    ))}
-                  </div>
-                </>
+                </div>
               )
             })()}
           </div>

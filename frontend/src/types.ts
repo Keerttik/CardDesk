@@ -217,6 +217,12 @@ export interface ProductionSignals {
     guardrail_trigger_rate_pct: number | null;
     not_covered_count: number;
     not_covered_rate_pct: number | null;
+    catches_by_layer: {
+      rules: number;
+      classifier: number;
+      fail_closed: number;
+      injection_guard: number;
+    };
   };
 }
 

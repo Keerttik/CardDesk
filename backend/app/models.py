@@ -177,6 +177,8 @@ class AuditLogEntry(BaseModel):
     program_name: str
     guardrails_fired: str
     feedback_action: Optional[str] = None
+    source: str = "console"
+    catch_layer: Optional[str] = None
 
 
 class LastModelInput(BaseModel):

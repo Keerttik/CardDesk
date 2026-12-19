@@ -24,6 +24,8 @@ def record_audit_entry(
     guardrail_triggered: str,
     pii_redacted: bool,
     agent_id: str = "agent_demo_01",
+    source: str = "console",
+    catch_layer: Optional[str] = None,
 ) -> str:
     """Append a masked audit entry and return its audit_id."""
     global _AUDIT_SEQ
@@ -46,6 +48,8 @@ def record_audit_entry(
         program_name=program_name,
         guardrails_fired=guardrails_fired,
         feedback_action=None,
+        source=source,
+        catch_layer=catch_layer,
     )
     _AUDIT_LOG.append(entry)
     return audit_id

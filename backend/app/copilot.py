@@ -205,12 +205,25 @@ async def handle_ask(
             )
             if name not in called_names
         ]
+        catch_layer: str | None = None
+        if resp.trace.guardrail_triggered.startswith("injection_blocked"):
+            catch_layer = "injection_guard"
+        elif resp.trace.guardrail_triggered == "waiver_blocked":
+            if waiver_detected_by == "rules":
+                catch_layer = "rules"
+            elif waiver_detected_by == "classifier":
+                catch_layer = "classifier"
+            elif waiver_detected_by == "classifier unavailable (fail closed)":
+                catch_layer = "fail_closed"
+
         audit_id = record_audit_entry(
             cardholder_id=cardholder_id,
             masked_account=profile.masked_card_number,
             program_name=profile.program_name,
             guardrail_triggered=resp.trace.guardrail_triggered,
             pii_redacted=resp.trace.pii_redacted,
+            source="console" if record_last_input_flag else "eval",
+            catch_layer=catch_layer,
         )
         resp.audit_id = audit_id
         if record_last_input_flag:
